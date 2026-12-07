@@ -70,9 +70,10 @@ export async function createGenieSession() {
             authToken: tokenResp.auth_token, // "auth_tokens/..."
         };
     } catch (err) {
-        await serverAi.interactions
-            .cancel(interaction.id, { api_version: "v1beta" }, { timeout_ms: 15_000 })
-            .catch(() => {});
+        await serverAi.interactions.cancel(
+            interaction.id,
+            { apiVersion: "v1beta", timeout: 15_000 },
+        );
         throw err;
     }
 }
