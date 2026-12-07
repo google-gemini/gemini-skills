@@ -53,9 +53,9 @@ export async function createGenieSession() {
     const interaction = await serverAi.interactions.create(
         {
             model: "models/genie-4",
-            api_version: "v1beta",
         },
-        { timeout_ms: 30_000 },
+        { apiVersion: "v1beta", timeout: 30_000 },
+    );
     );
 
     try {
