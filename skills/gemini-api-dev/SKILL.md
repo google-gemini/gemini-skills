@@ -18,13 +18,12 @@ description: Use this skill when writing code that calls the Gemini API for text
 - `gemini-3.5-flash-lite`: 1M tokens, fastest, lowest-cost 3.5 model for high-throughput execution
 - `gemini-3.1-flash-lite`: cost-efficient, fastest performance for high-frequency, lightweight tasks
 - `gemini-3.5-transcribe`: fast speech-to-text with smart and verbatim modes
-- `gemini-nano-banana-3` (Nano Banana 3): 131k / 65k tokens, paid tier only, default high-precision image generation and editing (`1K`/`2K`/`4K`/`8K`), native alpha transparency, registered layer decomposition, hard mask-based editing, direct upscaling (`upscale`), layered SVG (`svg_layering`), object segmentation, and promptable dense visual perception
-- `gemini-nano-banana-2.1` (Nano Banana 2.1): 131k / 32k tokens, high-efficiency image generation and conversational editing (up to `4K`)
+- `gemini-nano-banana-3` (Nano Banana 3): 131k / 65k tokens, paid tier only, default image generation, editing, and visual perception (up to `8K`, native transparency, layers, layered SVG, hard masks, upscaling)
 - `gemini-3-pro-image` (Nano Banana Pro): 65k / 32k tokens, high-quality image generation and editing
 - `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite): 65k / 32k tokens, ultra-fast image generation and editing
 - `gemini-3.8-flash-tts`: expressive text-to-speech, multi-speaker dialogue, Voice Design, Voice Remixing, and Voice Replication
 - `gemini-3.8-flash-lite-tts`: fast, cost-efficient text-to-speech for voice agents and high-volume generation
-- `lyria-3.5`: full-length 44.1 kHz stereo music generation (vocals, timed lyrics, and instrumentals) from text or images
+- `lyria-3.5`: full-length 44.1 kHz stereo music generation from text or images
 - `gemini-omni-1.2-flash`: video generation (3s–15s, 10s default), first-frame-to-video, first-and-last-frame transitions (3s–10s), video extensions (3s–10s per turn, up to 30s total), video editing, and reference-guided generation
 - `models/genie-4` (Genie 4): real-time interactive 720p @ 24 fps video + 48 kHz stereo audio world generation & simulation (`120s` max session, paid tier only) over the Live Interactions API (`interactions.connect()` via WebRTC or WebSocket, `v1beta`) — use the **`google-gemini/genie-4-live-world`** skill
 - `gemma-4-31b-it`: Gemma 4 dense model, 31B parameters
@@ -50,7 +49,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **JavaScript/TypeScript**: `@google/genai` >= 3.8.0 → `npm install @google/genai`
 
 > [!NOTE]
-> SDK versions >= 3.0.0 default to the stable `v1` API for the Interactions API. For `v1beta`-only surfaces — Managed Agents (`agent=...` / `client.agents`), the Decisions API (`POST /v1beta/decisions`, >= 3.2.0), Live Interactions (`interactions.connect()` / `auth_tokens` / `authTokens` for `models/genie-4`, >= 3.5.0), and Nano Banana 3 `v1beta` image fields (`response_format.background`, `response_format.mime_type="image/png"`, `response_format.image_size="8K"`, `generation_config.image_config.task`, and `ImageContent.annotations` `image_metadata`, >= 3.8.0) — opt in with `genai.Client(http_options={"api_version": "v1beta"})` in Python, `new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } })` (or `{ apiVersion: "v1beta" }`) in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`.
+> SDK versions >= 3.0.0 default to `v1` for the Interactions API. For `v1beta`-only features (Managed Agents, Decisions API, Live Interactions / `models/genie-4`, and new Nano Banana 3 image fields), opt in with `http_options={"api_version": "v1beta"}` (Python), `{ httpOptions: { apiVersion: "v1beta" } }` (JS/TS), or `GOOGLE_GENAI_API_VERSION=beta`.
 > SDK versions >= 2.0.0 automatically use the new steps schema and do not support the legacy schema.
 > Legacy SDKs `google-generativeai` (Python) and `@google/generative-ai` (JS) are **deprecated**. Never use them.
 
@@ -63,12 +62,12 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **Managed agents** require `v1beta` and `environment="remote"` (or an environment ID / config object) to provision a sandbox.
 - **Decisions API** (`gemini-decision-1`) requires `v1beta` (`client.decisions.create` / `ai.decisions.create`); use it for closed-ended yes/no, choice, and rubric scoring instead of `response_format`.
 - **Interactive world simulation (`models/genie-4`)**: Requires `v1beta`, a Paid tier API key, and SDKs >= 3.5.0 (`interactions.connect()` over WebRTC in browsers or WebSocket in Python/Node.js; always call `complete()` to stop billing). Use the **`google-gemini/genie-4-live-world`** skill.
-- **Image generation & editing (`gemini-nano-banana-3`)**: Paid tier only (`1K` default, `2K`, `4K`, `8K`; no `512`). `thinking_level` supports `"minimal"`, `"medium"` (default), and `"high"` (`"low"` returns `400 INVALID_ARGUMENT`; `"svg_layering"` uses `"medium"` or `"high"`). Omit `max_output_tokens` (unsupported on Nano Banana models). Core `1K`/`2K`/`4K` generation and editing work on default `v1`, while `response_format.background`, `mime_type="image/png"`, `image_size="8K"`, `generation_config.image_config.task` (`"upscale"` / `"svg_layering"`), and hard-mask `image_metadata` annotations require `v1beta` and SDKs >= 3.8.0. Set client timeouts >= `300_000` ms (`300s`) for `4K`/`8K`, layered SVG, or multi-layer decomposition.
+- **Image generation & editing (`gemini-nano-banana-3`)**: Paid tier only (`1K`–`8K`; `thinking_level`: `"minimal"`, `"medium"` default, `"high"`; omit `max_output_tokens`). Opt in to `v1beta` (SDK >= 3.8.0) for `background`, `mime_type="image/png"`, `"8K"`, `image_config.task` (`"upscale"` / `"svg_layering"`), and hard-mask `annotations`; fetch `image-generation.md` for full parameters.
 - **Migrating from `generateContent`**: Read `references/migration.md` for the scoping, checklist, and before/after code examples. Always confirm scope with the user before editing.
 - **Model upgrades**: Drop-in, swap the model string. Deprecated models (`gemini-2.0-*`, `gemini-1.5-*`) must be replaced, see `references/migration.md`.
 - **Migrating to Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
 - **Migrating to Gemini 3.8 TTS (`gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts`)**: Read `references/migration.md` for breaking changes from `gemini-3.1-flash-tts-preview` (`speech_metadata` annotations, inline vocal tags, default WAV `audio/wav` unary output vs `audio/l16` streaming output, and Voice Design personas).
-- **Migrating to Nano Banana 3 (`gemini-nano-banana-3`)**: Read `references/migration.md` for upgrading from older Nano Banana / Imagen models (`gemini-nano-banana-2.1` remains active with no shutdown date), `v1beta` opt-in rules for new image fields, `thinking_level` constraints, and omitting `max_output_tokens`.
+- **Migrating to Nano Banana 3 (`gemini-nano-banana-3`)**: Read `references/migration.md` for upgrading from older image models, `v1beta` opt-in rules, `thinking_level` constraints, and omitting `max_output_tokens`.
 - **Migrating to Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`)**: Read `references/migration.md` for upgrading from `gemini-omni-1.1-flash` (`3s`–`15s` durations, `3s`–`10s` two-frame keyframe and per-turn extension cap up to `30s` total, natural-language media binding without deprecated `<FIRST_FRAME>` / `<IMAGE_REF_*>` tags, and reference media rules: up to 6 reference images across generation, editing, and extension including `15s` clips, while only reference videos are restricted to new video generation with max 1 reference video on `11s`–`15s` clips and up to 3 on `3s`–`10s` clips).
 
 ## Quick Start
@@ -385,77 +384,27 @@ See the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md)
 
 ## Image Generation & Editing (Nano Banana 3)
 
-Use `gemini-nano-banana-3` (paid tier only; `1K` default, `2K`, `4K`, `8K`; up to 14 reference images; Google Web and Image Search grounding). Core `1K`/`2K`/`4K` generation and editing work on default `v1`, while the five new fields below require **`v1beta`** (`http_options={"api_version": "v1beta"}` / `httpOptions: { apiVersion: "v1beta" }`) and SDKs **>= 3.8.0**:
-
-- **`response_format.background`**: `"auto"` (default), `"transparent"` (forces RGBA PNG; pairing with `"image/jpeg"` returns `400`), or `"opaque"`.
-- **`response_format.mime_type="image/png"`** & **`response_format.image_size="8K"`**: Lossless PNG output and `8K` generation (`10880x6120` at `16:9`).
-- **`generation_config.image_config={"task": "upscale" | "svg_layering"}`**:
-  - `"upscale"`: Direct upscaling of 1–14 images to `"2K"`, `"4K"`, or `"8K"` (pass image-only inputs with no text prompt and omit `aspect_ratio`; `"8K"` requires a `>= 2K` input; no tools).
-  - `"svg_layering"`: Single-turn generation (no `previous_interaction_id`, no tools; `thinking_level` `"medium"` or `"high"`) returning both a self-contained layered `image/svg+xml` (editable `<text>` and `<g>` groups) and a flattened PNG preview in `interaction.steps`.
-- **Hard mask-based editing (`ImageContent.annotations`)**: Tag the input image with `{"type": "image_metadata", "reference_type": "base_image"}` and a matching-dimension lossless PNG mask with `"reference_type": "mask"` (white pixels `> 127` edit; black pixels stay preserved).
-- **Layer decomposition & object extraction**: Split an image into 3–6 full-canvas PNG layers in one call by leaving `response_format.background` unset or `"auto"` (keeps Layer 0 opaque while foreground Layers 1–N are transparent RGBA PNGs), setting `mime_type="image/png"`, matching source `aspect_ratio`, using `thinking_level="high"`, and instructing the model not to re-center or crop. For single or multi-object cutouts, set `background="transparent"` and threshold sparse empty pixels at `alpha < 16`.
-- **Promptable dense visual perception**: Generate pixel-aligned RGB maps for dense instance segmentation, steerable monocular metric depth, and 3D surface normals (request `mime_type="image/png"` on `v1beta` to avoid JPEG artifacts; use `thinking_level="high"` for crowded scenes). See [Visual Perception with Nano Banana 3](https://aistudio.google.com/learn/visual-perception-with-nano-banana-3).
+Use `gemini-nano-banana-3` with `v1beta` (`google-genai` / `@google/genai` >= 3.8.0) when using `background="transparent"`, `mime_type="image/png"`, `"8K"`, `image_config.task` (`"upscale"` / `"svg_layering"`), or hard-mask `annotations`:
 
 ### Python
 ```python
 import base64
 from google import genai
 
-# Opt in to v1beta for background, image/png, 8K, image_config.task, and image_metadata masks
-client = genai.Client(http_options={"api_version": "v1beta", "timeout": 300_000})
+client = genai.Client(http_options={"api_version": "v1beta"})
 
-# 1. Native alpha transparency (or set image_size="8K")
-icon = client.interactions.create(
+interaction = client.interactions.create(
     model="gemini-nano-banana-3",
     input="A brass steampunk compass game icon with crisp edges and no drop shadow.",
-    response_modalities=["text", "image"],
-    generation_config={"thinking_level": "medium"},
     response_format={
         "type": "image",
         "background": "transparent",
         "mime_type": "image/png",
-        "aspect_ratio": "1:1",
         "image_size": "2K",
     },
 )
 with open("compass.png", "wb") as f:
-    f.write(base64.b64decode(icon.output_image.data))
-
-# 2. Hard mask-based editing (lossless PNG mask matching base_image dimensions)
-with open("base.png", "rb") as f:
-    base_b64 = base64.b64encode(f.read()).decode("utf-8")
-with open("mask.png", "rb") as f:
-    mask_b64 = base64.b64encode(f.read()).decode("utf-8")
-
-masked = client.interactions.create(
-    model="gemini-nano-banana-3",
-    input=[
-        {
-            "type": "image",
-            "mime_type": "image/png",
-            "data": base_b64,
-            "annotations": [{"type": "image_metadata", "reference_type": "base_image"}],
-        },
-        {
-            "type": "image",
-            "mime_type": "image/png",
-            "data": mask_b64,
-            "annotations": [{"type": "image_metadata", "reference_type": "mask"}],
-        },
-        {"type": "text", "text": "Replace the masked area with a matte terracotta mug."},
-    ],
-    response_modalities=["image"],
-    response_format={"type": "image", "mime_type": "image/png", "image_size": "2K"},
-)
-
-# 3. Direct upscaling (image-only input, omit aspect_ratio) or layered SVG ("svg_layering")
-upscaled = client.interactions.create(
-    model="gemini-nano-banana-3",
-    input=[{"type": "image", "mime_type": "image/png", "data": base_b64}],
-    response_modalities=["image"],
-    generation_config={"image_config": {"task": "upscale"}},
-    response_format={"type": "image", "image_size": "4K", "mime_type": "image/png"},
-)
+    f.write(base64.b64decode(interaction.output_image.data))
 ```
 
 ### JavaScript/TypeScript
@@ -463,54 +412,24 @@ upscaled = client.interactions.create(
 import { writeFileSync } from "node:fs";
 import { GoogleGenAI } from "@google/genai";
 
-// Opt in to v1beta for background, image/png, 8K, image_config.task, and image_metadata masks
-const ai = new GoogleGenAI({
-    httpOptions: { apiVersion: "v1beta", timeout: 300_000 },
-});
+const ai = new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } });
 
-// 1. Native alpha transparency (or set image_size: "8K")
-const icon = await ai.interactions.create({
+const interaction = await ai.interactions.create({
     model: "gemini-nano-banana-3",
     input: "A brass steampunk compass game icon with crisp edges and no drop shadow.",
-    response_modalities: ["text", "image"],
-    generation_config: { thinking_level: "medium" },
     response_format: {
         type: "image",
         background: "transparent",
         mime_type: "image/png",
-        aspect_ratio: "1:1",
         image_size: "2K",
     },
 });
-if (icon.output_image?.data) {
-    writeFileSync("compass.png", Buffer.from(icon.output_image.data, "base64"));
-}
-
-// 2. Layered SVG (single-turn only; returns image/svg+xml + flattened PNG in steps)
-const svgResp = await ai.interactions.create({
-    model: "gemini-nano-banana-3",
-    input: "Minimalist mid-century modern jazz festival poster titled 'PARIS JAZZ 2026'.",
-    response_modalities: ["text", "image"],
-    generation_config: {
-        image_config: { task: "svg_layering" },
-        thinking_level: "medium",
-    },
-    response_format: { type: "image", aspect_ratio: "3:4", image_size: "2K" },
-});
-for (const step of svgResp.steps ?? []) {
-    if (step.type !== "model_output") continue;
-    for (const item of step.content ?? []) {
-        if (item.type === "image" && item.data) {
-            const out = String(item.mime_type ?? "").includes("svg")
-                ? "poster.svg"
-                : "poster_preview.png";
-            writeFileSync(out, Buffer.from(item.data, "base64"));
-        }
-    }
+if (interaction.output_image?.data) {
+    writeFileSync("compass.png", Buffer.from(interaction.output_image.data, "base64"));
 }
 ```
 
-Fetch the [Image Generation guide](https://aistudio.google.com/docs/image-generation.md), [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3.md), and [Image Understanding guide](https://aistudio.google.com/docs/image-understanding.md) before writing production image code.
+See the [Image Generation guide](https://aistudio.google.com/docs/image-generation.md), [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3.md), and [Visual Perception guide](https://aistudio.google.com/learn/visual-perception-with-nano-banana-3) for hard masks, layer decomposition, layered SVG (`svg_layering`), direct upscaling (`upscale`), `8K`, and dense 3D perception.
 
 ## Documentation Pages
 
