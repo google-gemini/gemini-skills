@@ -40,7 +40,7 @@ The core changes when migrating from `generateContent` to the Interactions API:
 | **Search grounding** | `groundingMetadata` on candidates | `google_search_call`/`google_search_result` steps + inline `annotations` |
 | **Config/types** | `types.GenerateContentConfig(...)`, `types.Tool(...)`, `types.Content(...)`, `types.Part.*` | Not used. Interactions API uses plain Python dicts and direct params. Check the feature docs for exact format. |
 | **REST endpoint** | `POST /v1beta/models/{model}:generateContent` | `POST /v1/interactions` (or `/v1beta/interactions` for beta features) |
-| **SDK package** | `google-genai` >= 1.x or legacy `google-generativeai` | `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS) |
+| **SDK package** | `google-genai` >= 1.x or legacy `google-generativeai` | `google-genai` >= 3.8.0 (Python) / `@google/genai` >= 3.8.0 (JS) |
 
 For full before/after code examples, fetch the [Migration Guide](https://aistudio.google.com/docs/migrate-to-interactions.md) or read the Interactions API documentation pages for each feature.
 
@@ -54,7 +54,7 @@ For full before/after code examples, fetch the [Migration Guide](https://aistudi
 | `gemini-2.0-flash-lite` | Deprecated | `gemini-3.5-flash-lite` |
 | `gemini-1.5-pro` | Deprecated | `gemini-4-hydrogen` |
 | `gemini-1.5-flash` | Deprecated | `gemini-4-hydrogen` |
-| `gemini-3.1-flash-image` | Deprecated (shutdown October 29, 2026) | `gemini-nano-banana-2.1` |
+| `gemini-3.1-flash-image-preview` / `gemini-2.5-flash-image-preview` / `imagen-4.0-*` | Deprecated / Shut down | `gemini-nano-banana-3` |
 
 ### Active Legacy Models (migration recommended)
 
@@ -65,7 +65,7 @@ For full before/after code examples, fetch the [Migration Guide](https://aistudi
 | `gemini-2.5-flash-lite` or `gemini-3.1-flash-lite` | `gemini-3.5-flash-lite` | Latest Flash-lite with Interactions API support |
 | `gemini-3.1-pro-preview` or `gemini-2.5-pro` | `gemini-4-neon` | Frontier-level intelligence with fast end-to-end task completion, 1M unified context, `xhigh` thinking, and long decode |
 | `gemini-3.1-flash-tts-preview` or `gemini-2.5-*-tts` | `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts` | Latest TTS models with Voice Design, Voice Replication, structured `speech_metadata`, and default WAV (`audio/wav`) output |
-| `gemini-3.1-flash-image` or older image generation models | `gemini-nano-banana-2.1` | Latest Nano Banana image generation model: 131k context, multi-image fusion (up to 14 reference images), enhanced visual quality, and text rendering |
+| `gemini-3.1-flash-image`, `gemini-3-pro-image`, or older image generation models | `gemini-nano-banana-3` | Latest Nano Banana image model (paid tier only): `131k` / `65k` tokens, `1K`–`8K` output, native alpha transparency, registered layer decomposition, hard mask editing, direct upscaling, layered SVG, object segmentation, and promptable dense visual perception (`gemini-nano-banana-2.1` remains available with no shutdown date) |
 | `gemini-omni-1.1-flash` or `gemini-omni-flash-preview` | `gemini-omni-1.2-flash` | Latest Omni Flash video model: `3s`–`15s` generation and extension (`10s` default; `3s`–`10s` two-frame keyframe interpolation), improved motion/character consistency, and natural-language media binding |
 | Legacy audio understanding / ASR | `gemini-3.5-transcribe` | Dedicated speech-to-text with auto language detection, diarization, word timestamps, and smart formatting |
 | Legacy Live API (`gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, `gemini-2.0-flash-live-001`) | `gemini-4-live` or `gemini-4-live-translate` | Install `google-gemini/gemini-live-api-dev` skill and see its `references/migration.md` for Live API protocol changes (`v1beta` routing, unified `thinking_level`, `server_content.interaction_status`) |
@@ -85,8 +85,8 @@ Every item is tagged: **`[BLOCKS]`** items cause errors or broken behavior if mi
 
 ### API Migration (generateContent → Interactions)
 
-- [ ] Updated SDK: `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS)
-- [ ] Checked `v1` vs `v1beta` routing (`[BLOCKS]` on SDK >= 3.0.0): SDKs >= 3.0.0 default to `v1` (`Interactions API` is GA on `v1`). Opt in to `v1beta` (`http_options={"api_version": "v1beta"}` in Python, `{ httpOptions: { apiVersion: "v1beta" } }` or `{ apiVersion: "v1beta" }` in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`) when calling `v1beta`-only surfaces such as Managed Agents (`agent=...` / `client.agents`), the [Decisions API](https://aistudio.google.com/docs/decisions-api.md) (`client.decisions.create` / `ai.decisions.create`, added in 3.2.0), or the Live API (`BidiGenerateContent`, Ephemeral Tokens, Voices API)
+- [ ] Updated SDK: `google-genai` >= 3.8.0 (Python) / `@google/genai` >= 3.8.0 (JS)
+- [ ] Checked `v1` vs `v1beta` routing (`[BLOCKS]` on SDK >= 3.0.0): SDKs >= 3.0.0 default to the stable `v1` API for the Interactions API. Opt in to `v1beta` (`http_options={"api_version": "v1beta"}` in Python, `{ httpOptions: { apiVersion: "v1beta" } }` or `{ apiVersion: "v1beta" }` in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`) when calling `v1beta`-only surfaces such as Managed Agents (`agent=...` / `client.agents`), the [Decisions API](https://aistudio.google.com/docs/decisions-api.md) (`client.decisions.create` / `ai.decisions.create`, >= 3.2.0), Live API / Live Interactions (`BidiGenerateContent`, `interactions.connect()`, Ephemeral Tokens, Voices API), or Nano Banana 3 `v1beta` image fields (`response_format.background`, `mime_type="image/png"`, `image_size="8K"`, `generation_config.image_config.task`, and `ImageContent.annotations` `image_metadata`, >= 3.8.0)
 - [ ] Replaced `client.models.generate_content()` → `client.interactions.create()`
 - [ ] Replaced `response.text` → `interaction.output_text`
 - [ ] Replaced `response.candidates[0].content.parts` → iterate `interaction.steps`
@@ -97,8 +97,8 @@ Every item is tagged: **`[BLOCKS]`** items cause errors or broken behavior if mi
 - [ ] Updated function calling: candidates-based → step-based tool lifecycle
 - [ ] REST: Changed endpoint to `/v1/interactions` (or `/v1beta/interactions` for beta features)
 - [ ] REST: Add `Api-Revision: 2026-05-20` header (SDK >= 2.0.0 sets it automatically)
-- [ ] Replaced `google-generativeai` (Python) → `google-genai` >= 3.2.0
-- [ ] Replaced `@google/generative-ai` (JS) → `@google/genai` >= 3.2.0
+- [ ] Replaced `google-generativeai` (Python) → `google-genai` >= 3.8.0
+- [ ] Replaced `@google/generative-ai` (JS) → `@google/genai` >= 3.8.0
 - [ ] Updated all import statements to match new package names
 
 ### Model String Updates
@@ -116,7 +116,7 @@ Every item is tagged: **`[BLOCKS]`** items cause errors or broken behavior if mi
 - [ ] Consider upgrading `gemini-3.1-pro-preview` → `gemini-4-neon`
 - [ ] Consider upgrading `gemini-2.5-pro` → `gemini-4-neon`
 - [ ] Consider upgrading `gemini-3.1-flash-tts-preview` → `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`
-- [ ] Consider upgrading `gemini-3.1-flash-image` → `gemini-nano-banana-2.1`
+- [ ] Consider upgrading `gemini-3.1-flash-image` / `gemini-3-pro-image` (or `gemini-nano-banana-2.1` for 8K, transparency, layers, masks, upscaling, SVG, or dense perception) → `gemini-nano-banana-3` (paid tier only)
 - [ ] Consider upgrading `gemini-omni-1.1-flash` → `gemini-omni-1.2-flash`
 
 ### Agent Updates
@@ -190,6 +190,24 @@ For full migration details, output formats, and prompting guide, fetch the [Spee
 - [ ] Accounted for default WAV (`audio/wav` with RIFF header) output on unary requests: remove manual WAV header wrappers (`wave` / `ffmpeg`), or explicitly set `response_format={"type": "audio", "mime_type": "audio/l16"}` (or `"audio/mulaw"` / `"audio/alaw"`). Streaming (`stream=True`) still defaults to headerless `audio/l16`.
 - [ ] Kept inline tags (`<laugh>`, `<sigh>`, `<cough>`, `<breath>`, `<short pause>`) and pipe backchannels (`|mhm|`) only for point-in-time vocal events; avoid sound-effect tags
 - [ ] Replaced multi-paragraph `"Audio Profile"` / `"Director's Notes"` blocks with a custom voice created via [Voice Design](https://aistudio.google.com/docs/voice-design.md) (`client.voices.create()` → `voice_...`)
+
+### Migrate to Nano Banana 3 (`gemini-nano-banana-3`)
+
+For full image generation, editing, transparency, layer decomposition, hard-mask, upscaling, layered SVG, and dense perception details, fetch the [Image Generation guide](https://aistudio.google.com/docs/image-generation.md), [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3.md), [Image Understanding guide](https://aistudio.google.com/docs/image-understanding.md), and [Visual Perception with Nano Banana 3](https://aistudio.google.com/learn/visual-perception-with-nano-banana-3).
+
+- [ ] Updated SDK: `google-genai` >= 3.8.0 (Python) / `@google/genai` >= 3.8.0 (JS/TS)
+- [ ] Updated model name to `gemini-nano-banana-3` (**paid tier only** — no Free tier; `gemini-nano-banana-2.1` remains available with no shutdown date)
+- [ ] Opted in to `v1beta` (`[BLOCKS]` on SDK >= 3.0.0 when using new NB3 fields): core `1K`/`2K`/`4K` generation and editing work on default `v1`, while `response_format.background`, `response_format.mime_type="image/png"`, `response_format.image_size="8K"`, `generation_config.image_config.task` (`"upscale"` / `"svg_layering"`), and `ImageContent.annotations` (`{"type": "image_metadata", "reference_type": "base_image" | "mask"}`) require `v1beta` (`http_options={"api_version": "v1beta"}` in Python, `{ httpOptions: { apiVersion: "v1beta" } }` or `{ apiVersion: "v1beta" }` in JS/TS, or per-call `api_version="v1beta"`)
+- [ ] Verified `thinking_level` (`[BLOCKS]`): supports `"minimal"`, `"medium"` (default), and `"high"`; `"low"` is disabled and returns `400 INVALID_ARGUMENT` (`task="svg_layering"` uses `"medium"` or `"high"`)
+- [ ] Removed `max_output_tokens` (`[BLOCKS]`): unsupported on Nano Banana models — omit it from image generation requests
+- [ ] Verified resolution and upscaling rules (`[BLOCKS]`): supports `"1K"` (default), `"2K"`, `"4K"`, and `"8K"` (no `"512"`); direct upscaling (`image_config={"task": "upscale"}`) accepts 1–14 image-only inputs (no text prompt, omit `aspect_ratio`, no tools) and requires `>= 2K` input for `"8K"` target
+- [ ] Verified transparency, layer decomposition, hard mask, and layered SVG rules:
+  - [ ] `background="transparent"` requires `mime_type="image/png"` or unset (`"image/jpeg"` returns `400 INVALID_ARGUMENT`); threshold empty pixels at `alpha < 16`
+  - [ ] Layer decomposition (3–6 full-canvas PNG layers): leave `background` unset or `"auto"` (not `"transparent"`), set `mime_type="image/png"`, match source `aspect_ratio`, and use `thinking_level="high"`
+  - [ ] Hard mask editing (`annotations=[{"type": "image_metadata", "reference_type": "base_image" | "mask"}]`): mask must be lossless `image/png` matching EXIF-oriented `base_image` dimensions (white `> 127` edits, black stays untouched)
+  - [ ] Layered SVG (`image_config={"task": "svg_layering"}`): single-turn only (no `previous_interaction_id`, no tools), returning both `image/svg+xml` and a flattened PNG preview in `interaction.steps`
+  - [ ] Promptable dense visual perception: request `mime_type="image/png"` (on `v1beta`) to avoid JPEG artifacts
+- [ ] Raised HTTP client timeout to at least `300_000` ms (`300s`) for `4K`/`8K`, layered SVG, and multi-layer decomposition (`[TUNE]`)
 
 ### Migrate to Gemini Nano Banana 2.1 (`gemini-nano-banana-2.1`)
 

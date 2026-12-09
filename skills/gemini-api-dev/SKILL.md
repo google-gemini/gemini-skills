@@ -18,11 +18,12 @@ description: Use this skill when writing code that calls the Gemini API for text
 - `gemini-3.5-flash-lite`: 1M tokens, fastest, lowest-cost 3.5 model for high-throughput execution
 - `gemini-3.1-flash-lite`: cost-efficient, fastest performance for high-frequency, lightweight tasks
 - `gemini-3.5-transcribe`: fast speech-to-text with smart and verbatim modes
-- `gemini-nano-banana-2.1` (Nano Banana 2.1): 131k / 32k tokens, default high-efficiency image generation and conversational editing
+- `gemini-nano-banana-3` (Nano Banana 3): 131k / 65k tokens, paid tier only, default image generation, editing, and visual perception (up to `8K`, native transparency, layers, layered SVG, hard masks, upscaling)
 - `gemini-3-pro-image` (Nano Banana Pro): 65k / 32k tokens, high-quality image generation and editing
 - `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite): 65k / 32k tokens, ultra-fast image generation and editing
-- `gemini-3.8-flash-tts`: expressive text-to-speech, multi-speaker dialogue, Voice Design, and Voice Replication
+- `gemini-3.8-flash-tts`: expressive text-to-speech, multi-speaker dialogue, Voice Design, Voice Remixing, and Voice Replication
 - `gemini-3.8-flash-lite-tts`: fast, cost-efficient text-to-speech for voice agents and high-volume generation
+- `lyria-3.5`: full-length 44.1 kHz stereo music generation from text or images
 - `gemini-omni-1.2-flash`: video generation (3s–15s, 10s default), first-frame-to-video, first-and-last-frame transitions (3s–10s), video extensions (3s–10s per turn, up to 30s total), video editing, and reference-guided generation
 - `models/genie-4` (Genie 4): real-time interactive 720p @ 24 fps video + 48 kHz stereo audio world generation & simulation (`120s` max session, paid tier only) over the Live Interactions API (`interactions.connect()` via WebRTC or WebSocket, `v1beta`) — use the **`google-gemini/genie-4-live-world`** skill
 - `gemma-4-31b-it`: Gemma 4 dense model, 31B parameters
@@ -44,11 +45,11 @@ description: Use this skill when writing code that calls the Gemini API for text
 
 ### Current SDKs
 
-- **Python**: `google-genai` >= 3.5.0 → `pip install -U google-genai`
-- **JavaScript/TypeScript**: `@google/genai` >= 3.5.0 → `npm install @google/genai`
+- **Python**: `google-genai` >= 3.8.0 → `pip install -U google-genai`
+- **JavaScript/TypeScript**: `@google/genai` >= 3.8.0 → `npm install @google/genai`
 
 > [!NOTE]
-> SDK versions >= 3.0.0 default to the stable `v1` API (`Interactions API` is GA on `v1`). For `v1beta`-only surfaces such as Managed Agents (`agent=...` / `client.agents`), the Decisions API (`POST /v1beta/decisions`, supported in >= 3.2.0), and Live Interactions (`interactions.connect()` / `auth_tokens` / `authTokens` for `models/genie-4`, supported in >= 3.5.0), opt in with `genai.Client(http_options={"api_version": "v1beta"})` in Python, `new GoogleGenAI({ apiVersion: "v1beta" })` in JS/TS, per-call `api_version="v1beta"`, or `GOOGLE_GENAI_API_VERSION=beta`.
+> SDK versions >= 3.0.0 default to `v1` for the Interactions API. For `v1beta`-only features (Managed Agents, Decisions API, Live Interactions / `models/genie-4`, and new Nano Banana 3 image fields), opt in with `http_options={"api_version": "v1beta"}` (Python), `{ httpOptions: { apiVersion: "v1beta" } }` (JS/TS), or `GOOGLE_GENAI_API_VERSION=beta`.
 > SDK versions >= 2.0.0 automatically use the new steps schema and do not support the legacy schema.
 > Legacy SDKs `google-generativeai` (Python) and `@google/generative-ai` (JS) are **deprecated**. Never use them.
 
@@ -61,11 +62,12 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **Managed agents** require `v1beta` and `environment="remote"` (or an environment ID / config object) to provision a sandbox.
 - **Decisions API** (`gemini-decision-1`) requires `v1beta` (`client.decisions.create` / `ai.decisions.create`); use it for closed-ended yes/no, choice, and rubric scoring instead of `response_format`.
 - **Interactive world simulation (`models/genie-4`)**: Requires `v1beta`, a Paid tier API key, and SDKs >= 3.5.0 (`interactions.connect()` over WebRTC in browsers or WebSocket in Python/Node.js; always call `complete()` to stop billing). Use the **`google-gemini/genie-4-live-world`** skill.
+- **Image generation & editing (`gemini-nano-banana-3`)**: Paid tier only (`1K`–`8K`; `thinking_level`: `"minimal"`, `"medium"` default, `"high"`; omit `max_output_tokens`). Opt in to `v1beta` (SDK >= 3.8.0) for `background`, `mime_type="image/png"`, `"8K"`, `image_config.task` (`"upscale"` / `"svg_layering"`), and hard-mask `annotations`; fetch `image-generation.md` for full parameters.
 - **Migrating from `generateContent`**: Read `references/migration.md` for the scoping, checklist, and before/after code examples. Always confirm scope with the user before editing.
 - **Model upgrades**: Drop-in, swap the model string. Deprecated models (`gemini-2.0-*`, `gemini-1.5-*`) must be replaced, see `references/migration.md`.
 - **Migrating to Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
 - **Migrating to Gemini 3.8 TTS (`gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts`)**: Read `references/migration.md` for breaking changes from `gemini-3.1-flash-tts-preview` (`speech_metadata` annotations, inline vocal tags, default WAV `audio/wav` unary output vs `audio/l16` streaming output, and Voice Design personas).
-- **Migrating to Gemini Nano Banana 2.1 (`gemini-nano-banana-2.1`)**: Read `references/migration.md` for upgrading from `gemini-3.1-flash-image` (deprecated) and using multi-image reference fusion with up to 14 reference images.
+- **Migrating to Nano Banana 3 (`gemini-nano-banana-3`)**: Read `references/migration.md` for upgrading from older image models, `v1beta` opt-in rules, `thinking_level` constraints, and omitting `max_output_tokens`.
 - **Migrating to Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`)**: Read `references/migration.md` for upgrading from `gemini-omni-1.1-flash` (`3s`–`15s` durations, `3s`–`10s` two-frame keyframe and per-turn extension cap up to `30s` total, natural-language media binding without deprecated `<FIRST_FRAME>` / `<IMAGE_REF_*>` tags, and reference media rules: up to 6 reference images across generation, editing, and extension including `15s` clips, while only reference videos are restricted to new video generation with max 1 reference video on `11s`–`15s` clips and up to 3 on `3s`–`10s` clips).
 
 ## Quick Start
@@ -380,6 +382,55 @@ if (answer?.type === "noul") {
 
 See the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md) for `choice` (`criteria` map) and `score` (`criteria` array) schemas, multimodal input blocks, REST (`POST /v1beta/decisions`), and calibration rules.
 
+## Image Generation & Editing (Nano Banana 3)
+
+Use `gemini-nano-banana-3` with `v1beta` (`google-genai` / `@google/genai` >= 3.8.0) when using `background="transparent"`, `mime_type="image/png"`, `"8K"`, `image_config.task` (`"upscale"` / `"svg_layering"`), or hard-mask `annotations`:
+
+### Python
+```python
+import base64
+from google import genai
+
+client = genai.Client(http_options={"api_version": "v1beta"})
+
+interaction = client.interactions.create(
+    model="gemini-nano-banana-3",
+    input="A brass steampunk compass game icon with crisp edges and no drop shadow.",
+    response_format={
+        "type": "image",
+        "background": "transparent",
+        "mime_type": "image/png",
+        "image_size": "2K",
+    },
+)
+with open("compass.png", "wb") as f:
+    f.write(base64.b64decode(interaction.output_image.data))
+```
+
+### JavaScript/TypeScript
+```typescript
+import { writeFileSync } from "node:fs";
+import { GoogleGenAI } from "@google/genai";
+
+const ai = new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } });
+
+const interaction = await ai.interactions.create({
+    model: "gemini-nano-banana-3",
+    input: "A brass steampunk compass game icon with crisp edges and no drop shadow.",
+    response_format: {
+        type: "image",
+        background: "transparent",
+        mime_type: "image/png",
+        image_size: "2K",
+    },
+});
+if (interaction.output_image?.data) {
+    writeFileSync("compass.png", Buffer.from(interaction.output_image.data, "base64"));
+}
+```
+
+See the [Image Generation guide](https://aistudio.google.com/docs/image-generation.md), [Nano Banana 3 model page](https://aistudio.google.com/docs/models/gemini-nano-banana-3.md), and [Visual Perception guide](https://aistudio.google.com/learn/visual-perception-with-nano-banana-3) for hard masks, layer decomposition, layered SVG (`svg_layering`), direct upscaling (`upscale`), `8K`, and dense 3D perception.
+
 ## Documentation Pages
 
 **You MUST fetch the matching page below before writing code.** These hosted docs are the source of truth for parameters, types, and edge cases — do not rely solely on the examples above.
@@ -410,6 +461,8 @@ See the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md)
 - [Thinking](https://aistudio.google.com/docs/thinking.md)
 - [Thought Signatures](https://aistudio.google.com/docs/thought-signatures.md)
 - [Image Generation](https://aistudio.google.com/docs/image-generation.md)
+- [Nano Banana 3 Model](https://aistudio.google.com/docs/models/gemini-nano-banana-3.md)
+- [Visual Perception with Nano Banana 3](https://aistudio.google.com/learn/visual-perception-with-nano-banana-3)
 - [Image Understanding](https://aistudio.google.com/docs/image-understanding.md)
 - [Video Generation & Editing (Omni Flash)](https://aistudio.google.com/docs/omni.md)
 - [Interactive Worlds (Genie 4)](https://aistudio.google.com/docs/genie.md)
@@ -417,6 +470,7 @@ See the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md)
 - [Genie 4 Prompting & Controls Guide](https://aistudio.google.com/docs/genie-prompting.md)
 - [Speech Generation (TTS)](https://aistudio.google.com/docs/speech-generation.md)
 - [Voice Design](https://aistudio.google.com/docs/voice-design.md)
+- [Voice Remixing](https://aistudio.google.com/docs/voice-remixing.md)
 - [Voice Replication](https://aistudio.google.com/docs/voice-replication.md)
 - [Music Generation](https://aistudio.google.com/docs/music-generation.md)
 - [Embeddings](https://aistudio.google.com/docs/embeddings.md)
@@ -481,7 +535,8 @@ An `Interaction` response contains `steps`, an array of typed step objects repre
 
 ### Content types (inside `content` array on `model_output` and `user_input` steps)
 - `text`: Text content (`text` field, plus optional `annotations` such as `{"type": "speech_metadata", "speaker": "...", "style": "..."}` for TTS)
-- `image` / `audio` / `document` / `video`: Content with `data`, `mime_type`, or `uri`
+- `image`: Image content (`data`, `mime_type`, or `uri`, plus optional `annotations` such as `{"type": "image_metadata", "reference_type": "base_image" | "mask"}` for Nano Banana 3 hard masks on `v1beta`)
+- `audio` / `document` / `video`: Media content with `data`, `mime_type`, or `uri`
 
 ### Streaming Event Types
 
