@@ -72,8 +72,8 @@ export async function createGenieSession() {
     } catch (err) {
         await serverAi.interactions.cancel(
             interaction.id,
-            { api_version: "v1beta" },
-            { timeout_ms: 15_000 },
+            {},
+            { apiVersion: "v1beta", timeout: 15_000 },
         );
         throw err;
     }
