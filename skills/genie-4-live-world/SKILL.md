@@ -117,8 +117,8 @@ export async function startWorld(
     // 3. Open WebRTC connection (SDP exchange + "events" RTCDataChannel)
     const session = await clientAi.interactions.connect(
         interactionId,
-        { transport: "webrtc", api_version: "v1beta" },
-        { timeout_ms: 30_000 },
+        { transport: "webrtc" },
+        { apiVersion: "v1beta", timeout: 30_000 },
     );
 
     // Attach remote 16:9 video + 48 kHz stereo audio tracks to <video autoplay playsinline>
