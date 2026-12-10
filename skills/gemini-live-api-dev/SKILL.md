@@ -1,6 +1,6 @@
 ---
 name: gemini-live-api-dev
-description: Use this skill when building real-time, bidirectional streaming applications with the Gemini Live API, or migrating legacy Live models (2.0/2.5/3.1/3.8) to Gemini 4 Live and Gemini 4 Live Translate. Covers WebSocket-based audio/video/text streaming, Proactive Video, mid-session context updates, 2,000+ preset voices, voice activity detection (VAD), background reasoning, asynchronous function calling, session management, ephemeral tokens, live transcription, and live translation. SDKs covered - google-genai (Python), @google/genai (JavaScript/TypeScript).
+description: Use this skill when building real-time, bidirectional streaming applications with the Gemini Live API, or migrating legacy Live models (2.0/2.5/3.1/3.5/3.8) to Gemini 4 Live, Gemini 4 Live Translate, and Gemini Transcribe Live 1. Covers WebSocket-based audio/video/text streaming, Proactive Video, mid-session context updates, 2,000+ preset voices, voice activity detection (VAD), background reasoning, asynchronous function calling, session management, ephemeral tokens, live transcription, and live translation. SDKs covered - google-genai (Python), @google/genai (JavaScript/TypeScript).
 ---
 
 # Gemini Live API Development Skill
@@ -39,10 +39,10 @@ Key capabilities:
   - **Deeper background reasoning mode** (`thinking_level` set to `"low"`, `"medium"`, or `"high"` / `LOW`, `MEDIUM`, `HIGH`): Runs background reasoning while speaking conversational updates. Requires `behavior: "NON_BLOCKING"` on all function declarations (`BLOCKING` and scheduling return errors), and clients must track `server_content.interaction_status` (`IN_PROGRESS` vs `IDLE`).
   - `thinking_budget` and `XHIGH` are **not** supported.
 - `gemini-4-live-translate` — Real-time speech-to-speech streaming translation across 70+ languages (4,900+ language pairs), starting in under 2 seconds (~2x faster than `gemini-3.5-live-translate-preview`), with improved speaker echo handling (16K input / 32K output context window). Supports `translation_config`, optional setup-time `system_instruction`, and optional preset voice selection via `speech_config`; does **not** support tools, thinking, or text input.
-- `gemini-3.5-transcribe-live` — Real-time streaming speech-to-text with interim hypotheses, finalized transcripts, smart formatting, and Hybrid VAD.
+- `gemini-transcribe-live-1` — Real-time streaming speech-to-text over WebSockets (128K input / 64K output context window, up to 10 min continuous streaming) with native 8 kHz & 16 kHz PCM, 88 languages with auto-detection, up to 1,000 `custom_vocabulary` terms, interim hypotheses, SMART formatting & multi-turn voice editing, and Hybrid VAD.
 
 > [!WARNING]
-> **Legacy Models (`gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, `gemini-live-2.5-flash-preview`, `gemini-2.0-flash-live-001`)**: Read [`references/migration.md`](references/migration.md) for model replacements and protocol details (`thinking_level`, `behavior: "NON_BLOCKING"`, `server_content.interaction_status`, `v1beta` routing, `send_client_content`).
+> **Legacy & Previous-Generation Models (`gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.5-transcribe-live`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, `gemini-live-2.5-flash-preview`, `gemini-2.0-flash-live-001`)**: Read [`references/migration.md`](references/migration.md) for model replacements and protocol details (`thinking_level`, `behavior: "NON_BLOCKING"`, `server_content.interaction_status`, `v1beta` routing, `send_client_content`, and Live Transcribe 1 updates). (`gemini-3.5-transcribe-live` remains available as previous generation, but `gemini-transcribe-live-1` is the recommended drop-in upgrade.)
 
 ## SDKs
 
@@ -338,51 +338,99 @@ To enable translation, specify a `TranslationConfig` (`target_language_code`, op
 
 ---
 
-## Live Streaming Transcription (Gemini Live Transcribe)
+## Live Streaming Transcription (Gemini Transcribe Live 1)
 
-The Live API supports real-time streaming speech-to-text over WebSockets with low-latency interim hypotheses, finalized transcripts, and Hybrid VAD. For full details, see the [Live Transcription Guide](https://aistudio.google.com/docs/live-api/live-transcribe.md) and [Colab Cookbook](https://colab.research.google.com/github/google-gemini/cookbook/blob/main/quickstarts/Get_started_transcribe.ipynb).
+The Live API supports real-time streaming speech-to-text over WebSockets (`v1beta`) with low-latency interim hypotheses, finalized transcripts, multi-turn voice editing, and Hybrid VAD. For full details, see the [Live Transcription Guide](https://aistudio.google.com/docs/live-api/live-transcribe.md), [Gemini Transcribe Live 1 Model Card](https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md), and [Colab Cookbook](https://colab.research.google.com/github/google-gemini/cookbook/blob/main/quickstarts/Get_started_transcribe.ipynb).
 
-### Model
-- `gemini-3.5-transcribe-live`
+### Model & Limits
+- **Model**: `gemini-transcribe-live-1` (drop-in upgrade from `gemini-3.5-transcribe-live`, which remains available as previous generation).
+- **Audio input**: Native 8 kHz (`audio/pcm;rate=8000`) and 16 kHz (`audio/pcm;rate=16000`) 16-bit little-endian PCM, with lower turn-taking latency and improved telephony, noisy-environment, short-reply, and alphanumeric-code accuracy.
+- **Session limits**: Up to **10 minutes** continuous streaming (reconnect to continue); `131,072` input / `65,536` output tokens.
+- **Languages & vocabulary**: 88 languages with automatic language detection (`server_content.input_transcription.language_code` populated when available) and up to 1,000 terms in `custom_vocabulary`.
 
-### Modes
-- `smart`: cleans up filler words, resolves inline self-corrections, and structures formatting.
-- `verbatim` (default): exact word-for-word transcript.
+### Modes & SMART Voice Editing
+- `VERBATIM` (default): exact word-for-word transcript.
+- `SMART` (`mode: "SMART"`): removes filler words, applies formatting, and enables multi-turn voice editing by default. Optional initial `source_text` (up to 64 KiB) in setup is automatically updated after each turn.
+
+> [!IMPORTANT]
+> **SMART client buffer semantics & caveats:**
+> - `server_content.input_transcription.text` (`serverContent.inputTranscription.text`) returns the **entire cumulative/updated transcript so far** on each finalized turn — **replace** your active document buffer instead of appending.
+> - `server_content.interim_input_transcription` (`serverContent.interimInputTranscription`) streams the literal spoken instruction — **do not overwrite** the document buffer with interim text.
+> - If a voice edit clears all text (e.g., *"Delete everything"*), `text` is unset (`None`/`undefined`) — treat it as `""`.
+> - **Output cap**: Effective `8,192`-token per-turn output cap for Live SMART voice editing (long documents ~30+ KiB may truncate).
+
+> [!WARNING]
+> **Unsupported on Live API (`400 INVALID_ARGUMENT`)**: Speaker diarization and word/utterance timestamp offsets are **not** supported (`startOffset`/`endOffset` are not populated). Passing `word_timestamp=true` or `diarization=true` in `input_audio_transcription` returns **`400 INVALID_ARGUMENT`** in all modes.
+
+### Ephemeral Tokens (Raw WebSockets)
+When authenticating raw WebSocket clients with an ephemeral token (`POST /v1beta/auth_tokens` with `bidiGenerateContentSetup`), connect to **`BidiGenerateContentConstrained`** (connecting to `BidiGenerateContent` fails with WS `1008`):
+```text
+wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${EPHEMERAL_TOKEN}
+```
 
 ### Python
 ```python
 config = types.LiveConnectConfig(
     response_modalities=["TEXT"],
-    input_audio_transcription=types.AudioTranscriptionConfig(),
+    input_audio_transcription=types.AudioTranscriptionConfig(
+        mode="SMART",
+        custom_vocabulary=["Gemini", "BigQuery"],
+        # Optional initial text (up to 64 KiB) for multi-turn voice editing:
+        # source_text="The meeting is at 2:00 PM tomorrow.",
+    ),
 )
 
-async with client.aio.live.connect(model="gemini-3.5-transcribe-live", config=config) as session:
-    # Stream audio
-    await session.send_realtime_input(audio=types.Blob(data=chunk, mime_type="audio/pcm;rate=16000"))
+document_buffer = ""
+async with client.aio.live.connect(model="gemini-transcribe-live-1", config=config) as session:
+    # Stream native 8 kHz (telephony) or 16 kHz 16-bit LE PCM audio
+    await session.send_realtime_input(
+        audio=types.Blob(data=chunk, mime_type="audio/pcm;rate=16000")
+    )
     # Hybrid VAD: notify turn end on client-detected silence for zero latency
     await session.send_realtime_input(audio_stream_end=True)
+
+    async for msg in session.receive():
+        sc = msg.server_content
+        if sc and sc.interim_input_transcription:
+            # Show interim spoken instruction separately; do not overwrite document_buffer
+            print("Interim:", sc.interim_input_transcription.text)
+        if sc and sc.input_transcription:
+            # SMART mode returns the full cumulative/updated transcript — replace, don't append
+            document_buffer = sc.input_transcription.text or ""
+            print("Final:", document_buffer)
 ```
 
 ### JavaScript
 ```javascript
+let documentBuffer = '';
+
 const session = await ai.live.connect({
-  model: 'gemini-3.5-transcribe-live',
+  model: 'gemini-transcribe-live-1',
   config: {
     responseModalities: ['text'],
-    inputAudioTranscription: { mode: 'smart' }
+    inputAudioTranscription: {
+      mode: 'SMART',
+      customVocabulary: ['Gemini', 'BigQuery'],
+      // Optional initial text (up to 64 KiB) for multi-turn voice editing:
+      // sourceText: 'The meeting is at 2:00 PM tomorrow.',
+    },
   },
   callbacks: {
     onmessage: (msg) => {
       if (msg.serverContent?.interimInputTranscription) {
+        // Show interim spoken instruction separately; do not overwrite documentBuffer
         console.log('Interim:', msg.serverContent.interimInputTranscription.text);
       }
       if (msg.serverContent?.inputTranscription) {
-        console.log('Final:', msg.serverContent.inputTranscription.text);
+        // SMART mode returns the full cumulative/updated transcript — replace, don't append
+        documentBuffer = msg.serverContent.inputTranscription.text ?? '';
+        console.log('Final:', documentBuffer);
       }
-    }
-  }
+    },
+  },
 });
 
+// Stream native 8 kHz (audio/pcm;rate=8000) or 16 kHz (audio/pcm;rate=16000) 16-bit LE PCM
 session.sendRealtimeInput({ audio: { data: chunkBase64, mimeType: 'audio/pcm;rate=16000' } });
 session.sendRealtimeInput({ audioStreamEnd: true }); // Hybrid VAD
 ```
@@ -391,7 +439,7 @@ session.sendRealtimeInput({ audioStreamEnd: true }); // Hybrid VAD
 ```json
 {
   "setup": {
-    "model": "models/gemini-3.5-transcribe-live",
+    "model": "models/gemini-transcribe-live-1",
     "generationConfig": {
       "responseModalities": ["TEXT"],
       "speechConfig": {
@@ -399,7 +447,8 @@ session.sendRealtimeInput({ audioStreamEnd: true }); // Hybrid VAD
       }
     },
     "inputAudioTranscription": {
-      "mode": "smart"
+      "mode": "SMART",
+      "customVocabulary": ["Gemini", "BigQuery"]
     }
   }
 }
@@ -413,12 +462,12 @@ session.sendRealtimeInput({ audioStreamEnd: true }); // Hybrid VAD
 - **Audio-only session** — 15 min without compression
 - **Audio+video session** — 2 min without compression
 - **Connection lifetime** — ~10 min (use session resumption)
-- **Context window** — `gemini-4-live`: 128K input (`131,072`) / 64K output (`65,536`) tokens; `gemini-4-live-translate`: 16K input (`16,384`) / 32K output (`32,768`) tokens
-- **Unsupported tools & features** — `gemini-4-live` does not support Google Maps, Code Execution, URL Context, `thinking_budget`, `XHIGH`, designed voices, or explicit context caching (`google_search` and custom `function_declarations` are supported). `gemini-4-live-translate` does not support tools, thinking, text input, or Voices API custom voices.
+- **Context window** — `gemini-4-live`: 128K input (`131,072`) / 64K output (`65,536`) tokens; `gemini-4-live-translate`: 16K input (`16,384`) / 32K output (`32,768`) tokens; `gemini-transcribe-live-1`: 128K input (`131,072`) / 64K output (`65,536`) tokens (up to 10 min continuous streaming; `8,192`-token per-turn output cap in Live `SMART` voice editing)
+- **Unsupported tools & features** — `gemini-4-live` does not support Google Maps, Code Execution, URL Context, `thinking_budget`, `XHIGH`, designed voices, or explicit context caching (`google_search` and custom `function_declarations` are supported). `gemini-4-live-translate` does not support tools, thinking, text input, or Voices API custom voices. `gemini-transcribe-live-1` does not support speaker diarization or word/utterance timestamp offsets (`word_timestamp=true` or `diarization=true` returns `400 INVALID_ARGUMENT`).
 
 ## Upgrading & Migration
 
-For step-by-step migration checklists and protocol deltas when upgrading from `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, or `gemini-2.0-flash-live-001` to **Gemini 4 Live** (`gemini-4-live`) and **Gemini 4 Live Translate** (`gemini-4-live-translate`), read [`references/migration.md`](references/migration.md).
+For step-by-step migration checklists and protocol deltas when upgrading from `gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.5-transcribe-live`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, or `gemini-2.0-flash-live-001` to **Gemini 4 Live** (`gemini-4-live`), **Gemini 4 Live Translate** (`gemini-4-live-translate`), and **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`), read [`references/migration.md`](references/migration.md).
 
 ## Best Practices
 
@@ -426,7 +475,7 @@ For step-by-step migration checklists and protocol deltas when upgrading from `g
 2. **Use headphones** when testing mic audio to prevent echo/self-interruption
 3. **Enable context window compression** for sessions longer than 15 minutes
 4. **Implement session resumption** to handle connection resets gracefully
-5. **Use ephemeral tokens** for client-side deployments — never expose API keys in browsers
+5. **Use ephemeral tokens** for client-side deployments — never expose API keys in browsers; raw WebSocket clients using ephemeral tokens must connect to `BidiGenerateContentConstrained` (connecting to `BidiGenerateContent` fails with WS `1008`)
 6. **Use `send_realtime_input`** for real-time user input (audio, video, text). Use `send_client_content` with explicit `user`/`model` roles to inject context turns mid-stream
 7. **Send `audioStreamEnd` / `audio_stream_end`** (Hybrid VAD) when the mic is paused or user finishes speaking
 8. **Clear audio playback queues** on interruption signals (`interrupted: true`)
@@ -466,7 +515,8 @@ This index contains links to all documentation pages in `.md` format. Use web fe
 - [Thinking in Live API](https://aistudio.google.com/docs/live-api/thinking.md) — background reasoning, conversational updates, `server_content.interaction_status`, non-blocking tools
 - [Model Card: Gemini 4 Live](https://aistudio.google.com/docs/models/gemini-4-live.md) — unified low-latency and background-reasoning voice agent model & migration guide
 - [Model Card: Gemini 4 Live Translate](https://aistudio.google.com/docs/models/gemini-4-live-translate.md) — real-time speech-to-speech translation model & migration guide
-- [Live Transcription](https://aistudio.google.com/docs/live-api/live-transcribe.md) — real-time speech-to-text, interim hypotheses, smart formatting, and Hybrid VAD
+- [Model Card: Gemini Transcribe Live 1](https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md) — real-time streaming speech-to-text, 8 kHz/16 kHz PCM, SMART voice editing, and limits
+- [Live Transcription](https://aistudio.google.com/docs/live-api/live-transcribe.md) — real-time speech-to-text, interim hypotheses, SMART formatting & voice editing, and Hybrid VAD
 - [Live Translate](https://aistudio.google.com/docs/live-api/live-translate.md) — configuration options and capabilities for translation
 - [Live API Capabilities Guide](https://aistudio.google.com/docs/live-api/capabilities.md) — voice config, transcription config, VAD configuration, media resolution
 - [Live API Tool Use](https://aistudio.google.com/docs/live-api/tools.md) — function calling (sync and async), Google Search grounding
@@ -477,4 +527,4 @@ This index contains links to all documentation pages in `.md` format. Use web fe
 
 ## Supported Languages
 
-The Live API supports 70 languages including: English, Spanish, French, German, Italian, Portuguese, Chinese, Japanese, Korean, Hindi, Arabic, Russian, and many more. Native audio models automatically detect and switch languages.
+`gemini-4-live` and `gemini-4-live-translate` support 70+ languages (including English, Spanish, French, German, Italian, Portuguese, Chinese, Japanese, Korean, Hindi, Arabic, Russian, and more), and `gemini-transcribe-live-1` supports 88 languages with automatic language detection (`server_content.input_transcription.language_code`). Native audio models automatically detect and switch languages.

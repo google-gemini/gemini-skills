@@ -1,23 +1,25 @@
 # Gemini Live API Migration & Upgrading Reference
 
-Step-by-step checklists and protocol deltas for migrating legacy Live API models (Gemini 2.0, 2.5, 3.1, 3.5 Live Translate, and 3.8 Live) to **Gemini 4 Live** (`gemini-4-live`) and **Gemini 4 Live Translate** (`gemini-4-live-translate`).
+Step-by-step checklists and protocol deltas for migrating legacy Live API models (Gemini 2.0, 2.5, 3.1, 3.5 Live Translate, 3.5 Transcribe Live, and 3.8 Live) to **Gemini 4 Live** (`gemini-4-live`), **Gemini 4 Live Translate** (`gemini-4-live-translate`), and **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`).
 
 For full hosted documentation, fetch:
 - [Gemini 4 Live Model Card & Migration Guide](https://aistudio.google.com/docs/models/gemini-4-live.md) (`#migrating`)
 - [Gemini 4 Live Translate Model Card & Migration Guide](https://aistudio.google.com/docs/models/gemini-4-live-translate.md) (`#migrating`)
+- [Gemini Transcribe Live 1 Model Card](https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md) and [Live Transcription Guide](https://aistudio.google.com/docs/live-api/live-transcribe.md)
 - [Thinking in the Live API Guide](https://aistudio.google.com/docs/live-api/thinking.md)
 
 ---
 
 ## 1. Model Replacements
 
-`gemini-4-live` unifies **both** `gemini-3.8-live` and `gemini-3.8-live-extended-thinking` on a single endpoint—select fast default mode or deeper background reasoning mode via `thinking_level`. `gemini-4-live-translate` replaces `gemini-3.5-live-translate-preview`.
+`gemini-4-live` unifies **both** `gemini-3.8-live` and `gemini-3.8-live-extended-thinking` on a single endpoint—select fast default mode or deeper background reasoning mode via `thinking_level`. `gemini-4-live-translate` replaces `gemini-3.5-live-translate-preview`, and `gemini-transcribe-live-1` is the GA drop-in upgrade for `gemini-3.5-transcribe-live`.
 
 | Legacy Model | Replacement | Notes |
 | :--- | :--- | :--- |
 | `gemini-3.8-live` | `gemini-4-live` | Omit `thinking_level` or set `MINIMAL` for fast default mode (>3x faster Time to First Audio) |
 | `gemini-3.8-live-extended-thinking` | `gemini-4-live` | Set `thinking_level` to `LOW`, `MEDIUM`, or `HIGH` for background reasoning |
 | `gemini-3.5-live-translate-preview` | `gemini-4-live-translate` | Drop-in swap (~2x faster translation start in <2s, improved speaker echo handling) |
+| `gemini-3.5-transcribe-live` | `gemini-transcribe-live-1` | Drop-in swap (`gemini-3.5-transcribe-live` remains available as previous generation): lower turn-taking latency, native 8 kHz & 16 kHz PCM, 88 languages, up to 1,000 `custom_vocabulary` terms, and SMART multi-turn voice editing |
 | `gemini-3.1-flash-live-preview` | `gemini-4-live` | Upgrades to unified Gemini 4 Live (default async tool calling & full-session client content) |
 | `gemini-2.5-flash-native-audio-preview-12-2025` | `gemini-4-live` | Upgrades to Gemini 4 Live native audio dialogue |
 | `gemini-live-2.5-flash-preview` / `gemini-2.0-flash-live-001` | `gemini-4-live` | Deprecated preview models |
@@ -200,7 +202,27 @@ Upgrading from `gemini-3.5-live-translate-preview` to `gemini-4-live-translate` 
 
 ---
 
-## 6. New Capabilities to Adopt in `gemini-4-live`
+## 6. Migrating to Gemini Transcribe Live 1 (`gemini-3.5-transcribe-live` → `gemini-transcribe-live-1`)
+
+Upgrading from `gemini-3.5-transcribe-live` to `gemini-transcribe-live-1` is a drop-in model string swap (`gemini-3.5-transcribe-live` remains available as previous generation) with lower turn-taking latency and improved telephony, noisy-environment, short-reply, and alphanumeric-code accuracy. See [Live Transcription Guide](https://aistudio.google.com/docs/live-api/live-transcribe.md), [Gemini Transcribe Live 1 Model Card](https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md), [Pricing](https://aistudio.google.com/docs/pricing#gemini-transcribe-1), and [Rate Limits](https://aistudio.google.com/docs/rate-limits#gemini-transcribe-1).
+
+- [ ] **SDK & `v1beta` routing**: Use `google-genai >= 3.2.0` / `@google/genai >= 3.2.0` with `v1beta` explicitly configured on the client (`http_options={"api_version": "v1beta"}` / `{ httpOptions: { apiVersion: "v1beta" } }`).
+- [ ] **Model string**: Swap `gemini-3.5-transcribe-live` → `gemini-transcribe-live-1` (raw WebSockets: `models/gemini-transcribe-live-1`).
+- [ ] **Audio input & session limits**: Stream native 8 kHz (`audio/pcm;rate=8000`) or 16 kHz (`audio/pcm;rate=16000`) 16-bit little-endian PCM. Sessions support up to **10 minutes** of continuous streaming (reconnect to continue) and `131,072` input / `65,536` output tokens.
+- [ ] **Languages & custom vocabulary**: 88 languages with automatic language detection (`server_content.input_transcription.language_code` populated when available) and up to 1,000 terms in `custom_vocabulary`.
+- [ ] **SMART mode & multi-turn voice editing (`mode: "SMART"`)**:
+  - Voice editing across turns is enabled by default; optional initial `source_text` (up to 64 KiB) in setup is automatically updated after each turn.
+  - **Replace, do not append**: `server_content.input_transcription.text` returns the entire cumulative/updated transcript so far on each finalized turn — replace your active document buffer instead of appending.
+  - **Keep interim text separate**: `server_content.interim_input_transcription` streams the literal spoken instruction — do not overwrite the document buffer with interim text.
+  - **Empty clear handling**: If a voice edit clears all text, `text` is unset (`None`/`undefined`) — treat it as `""`.
+  - **Output cap**: Account for the effective `8,192`-token per-turn output cap for Live SMART voice editing (long documents ~30+ KiB may truncate).
+- [ ] **Unsupported parameters (`400 INVALID_ARGUMENT`)**: Do not pass `word_timestamp=true` or `diarization=true` in `input_audio_transcription` (rejected with `400 INVALID_ARGUMENT` in all modes). Speaker diarization and `startOffset`/`endOffset` timestamps are not supported on the Live API.
+- [ ] **Ephemeral tokens (raw WebSockets)**: When authenticating with an ephemeral token (`POST /v1beta/auth_tokens` with `bidiGenerateContentSetup`), connect to `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${EPHEMERAL_TOKEN}` (connecting to `BidiGenerateContent` fails with WS `1008`).
+- [ ] **Pricing & rate limits**: Free tier available (`50K` TPM); Paid tier `$2.50` / 1M audio input tokens (`$0.0038/min`) and `$15.00` / 1M text output tokens (`$0.0026/min`, blended `~$0.0064/min` / `$0.38/hr`); Tier 1 `200K`, Tier 2 `1M`, Tier 3 `2M` TPM (RPM/RPD not set).
+
+---
+
+## 7. New Capabilities to Adopt in `gemini-4-live`
 
 - [ ] **Extended voice library (2,000+ preset voices) & Tier 3 voice replication**: List preset voices with `client.voices.list(type_=["prebuilt"])` / `ai.voices.list({ type: ["prebuilt"] })` / `GET /v1beta/voices?type=prebuilt` and pass via `speech_config.voice_config.prebuilt_voice_config.voice_name` (or `speech_config.voice_config.voice`). Paid Tier 3 also supports custom replicated voices (`voice_...` IDs or stateless `voicekey_...` keys created via `POST /v1beta/voices`) in `speech_config.voice_config.voice`, plus optional `speech_config.language_code` for language/regional accent selection. **Designed voices are not supported** (Voice Design and Voice Remixing are TTS-only).
 - [ ] **Proactive Video**: Enable with `proactivity=types.ProactivityConfig(proactive_video=True)` (Python) or `proactivity: { proactiveVideo: true }` (JS/TS). Requires `realtime_input_config.turn_coverage` to be `TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO` (default) or `TURN_INCLUDES_ALL_INPUT` (incompatible with `TURN_INCLUDES_ONLY_ACTIVITY`).
