@@ -337,8 +337,8 @@ When connecting with `{ transport: "websocket" }` (Node.js or browser canvas fal
 ```typescript
 const session = await clientAi.interactions.connect(
     interactionId,
-    { transport: "websocket", api_version: "v1beta" },
-    { timeout_ms: 30_000 },
+    { transport: "websocket" },
+    { apiVersion: "v1beta", timeout: 30_000 },
 );
 
 for await (const event of session.receive()) {
