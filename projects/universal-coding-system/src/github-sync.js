@@ -9,7 +9,8 @@ function assertSha(value, label) {
 }
 function assertBranch(value) {
   if (typeof value !== 'string' || !SAFE_BRANCH.test(value) || value.startsWith('/') ||
-      value.endsWith('/') || value.includes('..') || value.includes('//') || value.includes('@{') || value.endsWith('.') || value.endsWith('.lock') || value.split('/').some(part => part.startsWith('.'))) {
+      value.endsWith('/') || value.includes('..') || value.includes('//') || value.includes('@{') ||
+      value.split('/').some(part => !part || part === '@' || part.startsWith('.') || part.endsWith('.') || part.endsWith('.lock'))) {
     throw new TypeError('Invalid Git branch name');
   }
 }
@@ -18,8 +19,10 @@ function assertSnapshot(snapshot, label) {
     throw new TypeError(`${label} is not a valid repository snapshot`);
   }
   const seen = new Set();
+  const backslash = String.fromCharCode(92);
+  const nul = String.fromCharCode(0);
   for (const item of snapshot.entries) {
-    if (!item || typeof item.path !== 'string' || !item.path || item.path.startsWith('/') || item.path.includes('\\\\') || item.path.includes('\\0') ||
+    if (!item || typeof item.path !== 'string' || !item.path || item.path.startsWith('/') || item.path.includes(backslash) || item.path.includes(nul) ||
         item.path.split('/').some(p => !p || p === '.' || p === '..') ||
         typeof item.sha !== 'string' || !SHA.test(item.sha) || !['100644','100755','120000'].includes(item.mode) ||
         item.type !== 'blob' || seen.has(item.path)) throw new TypeError(`${label} contains an invalid tree entry`);
