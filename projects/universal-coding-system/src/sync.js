@@ -1,0 +1,427 @@
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm,
+  writeFile
+} from 'node:fs/promises';
+import path from 'node:path';
+import { constants as fsConstants } from 'node:fs';
+import { createManifest, walkFiles } from './index.js';
+
+const HASH = /^[a-f0-9]{64}$/;
+const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+const DEFAULT_HISTORY_LIMIT = 10;
+
+function assertSnapshot(snapshot, label) {
+  if (!snapshot || snapshot.schemaVersion !== 1 || snapshot.algorithm !== 'sha256' || !Array.isArray(snapshot.entries)) {
+    throw new TypeError(`${label} must be a UCS SHA-256 snapshot`);
+  }
+  const seen = new Set();
+  for (const entry of snapshot.entries) {
+    if (!entry || typeof entry.path !== 'string' || !HASH.test(entry.sha256) ||
+        !Number.isSafeInteger(entry.bytes) || entry.bytes < 0 || seen.has(entry.path)) {
+      throw new TypeError(`${label} contains an invalid or duplicate entry`);
+    }
+    assertSafeRelativePath(entry.path);
+    seen.add(entry.path);
+  }
+}
+
+function assertSafeRelativePath(relativePath) {
+  if (typeof relativePath !== 'string' || !relativePath || relativePath.includes('\\') ||
+      relativePath.includes('\0') || path.posix.isAbsolute(relativePath)) {
+    throw new Error('Unsafe synchronization path');
+  }
+  const parts = relativePath.split('/');
+  if (parts.some(part => !part || part === '.' || part === '..')) throw new Error('Unsafe synchronization path');
+  return parts;
+}
+
+function toMap(snapshot) {
+  return new Map(snapshot.entries.map(entry => [entry.path, entry]));
+}
+
+export async function createSnapshot(root, { version = 0, maxFileBytes = DEFAULT_MAX_FILE_BYTES } = {}) {
+  if (!Number.isSafeInteger(version) || version < 0) throw new TypeError('version must be a non-negative safe integer');
+  await assertSizeLimits(root, maxFileBytes);
+  const manifest = await createManifest(root, { maxFileBytes });
+  return { ...manifest, version, createdAt: new Date().toISOString() };
+}
+
+/**
+ * Three-way, source-to-destination merge.
+ * Only source-side changes are candidates for application. Destination-only edits are preserved.
+ * Concurrent divergent edits are conflicts and block the entire transaction.
+ */
+export function planThreeWaySync(baseSnapshot, sourceSnapshot, destinationSnapshot) {
+  assertSnapshot(baseSnapshot, 'baseSnapshot');
+  assertSnapshot(sourceSnapshot, 'sourceSnapshot');
+  assertSnapshot(destinationSnapshot, 'destinationSnapshot');
+  const base = toMap(baseSnapshot);
+  const source = toMap(sourceSnapshot);
+  const destination = toMap(destinationSnapshot);
+  const paths = [...new Set([...base.keys(), ...source.keys(), ...destination.keys()])].sort();
+  const operations = [];
+  const conflicts = [];
+  const destinationOnly = [];
+  const converged = [];
+  for (const filePath of paths) {
+    const b = base.get(filePath)?.sha256 ?? null;
+    const s = source.get(filePath)?.sha256 ?? null;
+    const d = destination.get(filePath)?.sha256 ?? null;
+    const sourceChanged = s !== b;
+    const destinationChanged = d !== b;
+    if (!sourceChanged && !destinationChanged) continue;
+    if (sourceChanged && destinationChanged) {
+      if (s === d) converged.push(filePath);
+      else conflicts.push({ path: filePath, base: b, source: s, destination: d, reason: 'both-sides-changed' });
+    } else if (sourceChanged) {
+      operations.push({ path: filePath, action: s === null ? 'delete' : 'write', sha256: s });
+    } else {
+      destinationOnly.push(filePath);
+    }
+  }
+  return { operations, conflicts, destinationOnly, converged };
+}
+
+async function stableRead(root, relativePath) {
+  const parts = assertSafeRelativePath(relativePath);
+  let current = root;
+  for (const part of parts) {
+    current = path.join(current, part);
+    const info = await lstat(current);
+    if (info.isSymbolicLink()) throw new Error(`Symlink encountered during sync: ${relativePath}`);
+  }
+  const before = await lstat(current);
+  if (!before.isFile()) throw new Error(`Non-regular file encountered during sync: ${relativePath}`);
+  const noFollow = fsConstants.O_NOFOLLOW ?? 0;
+  const handle = await open(current, fsConstants.O_RDONLY | noFollow);
+  try {
+    const opened = await handle.stat();
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
+      throw new Error(`File identity changed during sync: ${relativePath}`);
+    }
+    const bytes = await handle.readFile();
+    const after = await handle.stat();
+    if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || bytes.length !== opened.size) {
+      throw new Error(`File changed while being read: ${relativePath}`);
+    }
+    return { bytes, mode: opened.mode & 0o777 };
+  } finally {
+    await handle.close();
+  }
+}
+
+async function assertSizeLimits(root, maxFileBytes) {
+  const files = await walkFiles(root);
+  for (const file of files) {
+    if (file.size > maxFileBytes) throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
+  }
+}
+
+async function writeStagedFile(stageRoot, relativePath, bytes, mode = 0o600) {
+  const parts = assertSafeRelativePath(relativePath);
+  const destination = path.join(stageRoot, ...parts);
+  const resolved = path.resolve(destination);
+  if (!resolved.startsWith(path.resolve(stageRoot) + path.sep)) throw new Error('Staging path escaped root');
+  await mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
+  await writeFile(destination, bytes, { flag: 'wx', mode: mode & 0o777 });
+}
+
+async function copyTree(sourceRoot, stageRoot, maxFileBytes) {
+  const files = await walkFiles(sourceRoot);
+  for (const file of files) {
+    if (file.size > maxFileBytes) throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
+    const { bytes, mode } = await stableRead(sourceRoot, file.relativePath);
+    await writeStagedFile(stageRoot, file.relativePath, bytes, mode);
+  }
+}
+
+async function atomicWriteJson(filePath, value) {
+  const parent = path.dirname(filePath);
+  const temp = path.join(parent, `.ucs-state-${randomUUID()}.tmp`);
+  const handle = await open(temp, 'wx', 0o600);
+  try {
+    await handle.writeFile(JSON.stringify(value, null, 2) + '\n', 'utf8');
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  try {
+    await rename(temp, filePath);
+  } catch (error) {
+    await rm(temp, { force: true });
+    throw error;
+  }
+}
+
+async function readState(statePath) {
+  try {
+    const info = await lstat(statePath);
+    if (info.isSymbolicLink() || !info.isFile()) throw new Error('Sync state must be a regular non-symlink file');
+    const state = JSON.parse(await readFile(statePath, 'utf8'));
+    if (state.schemaVersion !== 1 || !Number.isSafeInteger(state.version) || !Array.isArray(state.history)) {
+      throw new Error('Invalid UCS sync state');
+    }
+    if (state.baseSnapshot) assertSnapshot(state.baseSnapshot, 'stored baseSnapshot');
+    return state;
+  } catch (error) {
+    if (error.code === 'ENOENT') return { schemaVersion: 1, version: 0, baseSnapshot: null, history: [] };
+    throw error;
+  }
+}
+
+function sameManifest(a, b) {
+  const left = toMap(a);
+  const right = toMap(b);
+  if (left.size !== right.size) return false;
+  for (const [name, entry] of left) {
+    const other = right.get(name);
+    if (!other || other.sha256 !== entry.sha256 || other.bytes !== entry.bytes) return false;
+  }
+  return true;
+}
+
+function resolveStatePath(destinationRoot, requested) {
+  const parent = path.dirname(destinationRoot);
+  const result = path.resolve(requested ?? path.join(parent, `.${path.basename(destinationRoot)}.ucs-state.json`));
+  if (path.dirname(result) !== parent) throw new Error('statePath must be a sibling of destinationRoot');
+  return result;
+}
+
+async function assertRoots(sourceRoot, destinationRoot) {
+  const sourceInput = path.resolve(sourceRoot);
+  const destinationInput = path.resolve(destinationRoot);
+  const [sourceInputStat, destinationInputStat] = await Promise.all([lstat(sourceInput), lstat(destinationInput)]);
+  if (sourceInputStat.isSymbolicLink() || destinationInputStat.isSymbolicLink()) throw new Error('Sync roots must not be symlinks');
+  const source = await realpath(sourceInput);
+  const destination = await realpath(destinationInput);
+  if (source === destination || source.startsWith(destination + path.sep) || destination.startsWith(source + path.sep)) {
+    throw new Error('Source and destination roots must be distinct and non-overlapping');
+  }
+  const [sourceStat, destinationStat] = await Promise.all([lstat(source), lstat(destination)]);
+  if (!sourceStat.isDirectory() || !destinationStat.isDirectory()) throw new Error('Sync roots must be directories');
+  return { source, destination };
+}
+
+
+async function recoverInterruptedSync(destinationRoot, stateFile, state) {
+  const journalPath = stateFile + '.txn.json';
+  let journal;
+  try {
+    const info = await lstat(journalPath);
+    if (info.isSymbolicLink() || !info.isFile()) throw new Error('Sync transaction journal is not a regular file');
+    journal = JSON.parse(await readFile(journalPath, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  if (journal.schemaVersion !== 1 || typeof journal.backupRoot !== 'string' || typeof journal.stageRoot !== 'string') {
+    throw new Error('Invalid interrupted sync journal; manual recovery is required');
+  }
+  const parent = path.dirname(destinationRoot);
+  const historyDir = path.join(parent, `.${path.basename(destinationRoot)}.ucs-history`);
+  const backup = path.resolve(journal.backupRoot);
+  const stage = path.resolve(journal.stageRoot);
+  if (path.dirname(backup) !== historyDir || !path.basename(backup).startsWith('v') ||
+      path.dirname(stage) !== parent || !path.basename(stage).startsWith('.ucs-stage-')) {
+    throw new Error('Interrupted sync journal paths failed validation');
+  }
+  const committed = state.history.some(item => item.backupRoot === backup);
+  if (!committed) {
+    try {
+      await lstat(backup);
+      const failed = path.join(parent, `.ucs-recovery-failed-${randomUUID()}`);
+      try {
+        await rename(destinationRoot, failed);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      await rename(backup, destinationRoot);
+      await rm(failed, { recursive: true, force: true });
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  await rm(stage, { recursive: true, force: true });
+  await rm(journalPath, { force: true });
+}
+
+async function syncDirectoriesUnlocked({
+  sourceRoot, destinationRoot, baseSnapshot, statePath,
+  maxFileBytes = DEFAULT_MAX_FILE_BYTES, historyLimit = DEFAULT_HISTORY_LIMIT
+}) {
+  if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1 ||
+      !Number.isSafeInteger(historyLimit) || historyLimit < 1 || historyLimit > 100) {
+    throw new TypeError('Invalid sync limits');
+  }
+  const roots = await assertRoots(sourceRoot, destinationRoot);
+  const stateFile = resolveStatePath(roots.destination, statePath);
+  const state = await readState(stateFile);
+  await recoverInterruptedSync(roots.destination, stateFile, state);
+  if (baseSnapshot && state.baseSnapshot && baseSnapshot.version !== state.version) {
+    throw new Error('Explicit baseSnapshot version does not match the persisted synchronization version');
+  }
+  const base = baseSnapshot ?? state.baseSnapshot;
+  if (!base) throw new Error('A trusted baseSnapshot is required for the first three-way sync');
+  assertSnapshot(base, 'baseSnapshot');
+  await Promise.all([assertSizeLimits(roots.source, maxFileBytes), assertSizeLimits(roots.destination, maxFileBytes)]);
+  const [sourceSnapshot, destinationSnapshot] = await Promise.all([
+    createSnapshot(roots.source, { maxFileBytes, version: state.version }),
+    createSnapshot(roots.destination, { maxFileBytes, version: state.version })
+  ]);
+  const plan = planThreeWaySync(base, sourceSnapshot, destinationSnapshot);
+  if (plan.conflicts.length) return { status: 'conflict', version: state.version, ...plan, applied: false };
+  const sourceChanged = !sameManifest(base, sourceSnapshot);
+  if (!plan.operations.length) {
+    if (sourceChanged) {
+      state.version += 1;
+      state.baseSnapshot = { ...sourceSnapshot, version: state.version };
+      state.updatedAt = new Date().toISOString();
+      await atomicWriteJson(stateFile, state);
+    }
+    return { status: sourceChanged ? 'synchronized' : 'unchanged', version: state.version, ...plan, applied: false, verified: true };
+  }
+
+  const parent = path.dirname(roots.destination);
+  const stageRoot = await mkdtemp(path.join(parent, '.ucs-stage-'));
+  const historyDir = path.join(parent, `.${path.basename(roots.destination)}.ucs-history`);
+  const backupRoot = path.join(historyDir, `v${state.version + 1}-${randomUUID()}`);
+  const journalPath = stateFile + '.txn.json';
+  let destinationMoved = false;
+  let stageInstalled = false;
+  try {
+    await copyTree(roots.destination, stageRoot, maxFileBytes);
+    const sourceEntries = toMap(sourceSnapshot);
+    for (const operation of plan.operations) {
+      const stagedPath = path.join(stageRoot, ...assertSafeRelativePath(operation.path));
+      if (operation.action === 'delete') {
+        await rm(stagedPath, { force: true });
+      } else {
+        const { bytes, mode } = await stableRead(roots.source, operation.path);
+        const digest = createHash('sha256').update(bytes).digest('hex');
+        if (digest !== operation.sha256 || digest !== sourceEntries.get(operation.path)?.sha256) {
+          throw new Error(`Source changed after planning: ${operation.path}`);
+        }
+        await rm(stagedPath, { force: true });
+        await writeStagedFile(stageRoot, operation.path, bytes, mode);
+      }
+    }
+    const expectedEntries = new Map(destinationSnapshot.entries.map(entry => [entry.path, entry]));
+    for (const operation of plan.operations) {
+      if (operation.action === 'delete') expectedEntries.delete(operation.path);
+      else expectedEntries.set(operation.path, sourceEntries.get(operation.path));
+    }
+    const expected = { schemaVersion: 1, algorithm: 'sha256', entries: [...expectedEntries.values()].sort((a, b) => a.path.localeCompare(b.path)) };
+    const stagedManifest = await createManifest(stageRoot, { maxFileBytes });
+    if (!sameManifest(expected, stagedManifest)) throw new Error('Staging verification failed; destination was not changed');
+
+    await mkdir(historyDir, { recursive: true, mode: 0o700 });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, createdAt: new Date().toISOString() });
+    await rename(roots.destination, backupRoot);
+    destinationMoved = true;
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'destination-backed-up' });
+    await rename(stageRoot, roots.destination);
+    stageInstalled = true;
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed' });
+    const verifiedManifest = await createManifest(roots.destination, { maxFileBytes });
+    if (!sameManifest(expected, verifiedManifest)) throw new Error('Post-sync verification failed');
+
+    const nextVersion = state.version + 1;
+    state.history.push({
+      version: nextVersion, previousVersion: state.version, backupRoot, maxFileBytes,
+      previousManifest: destinationSnapshot, resultManifest: verifiedManifest,
+      createdAt: new Date().toISOString()
+    });
+    const expiredBackups = [];
+    while (state.history.length > historyLimit) expiredBackups.push(state.history.shift().backupRoot);
+    state.version = nextVersion;
+    state.baseSnapshot = { ...sourceSnapshot, version: nextVersion };
+    state.updatedAt = new Date().toISOString();
+    await atomicWriteJson(stateFile, state);
+    for (const expiredBackup of expiredBackups) await rm(expiredBackup, { recursive: true, force: true });
+    await rm(journalPath, { force: true });
+    return { status: 'synchronized', version: state.version, ...plan, applied: true, verified: true };
+  } catch (error) {
+    if (stageInstalled) {
+      const failedRoot = path.join(parent, `.ucs-failed-${randomUUID()}`);
+      await rename(roots.destination, failedRoot);
+      if (destinationMoved) await rename(backupRoot, roots.destination);
+      await rm(failedRoot, { recursive: true, force: true });
+    } else if (destinationMoved) {
+      await rename(backupRoot, roots.destination);
+    }
+    await rm(journalPath, { force: true });
+    throw error;
+  } finally {
+    await rm(stageRoot, { recursive: true, force: true });
+  }
+}
+
+async function withSyncLock(destinationRoot, statePath, operation) {
+  const destination = await realpath(destinationRoot);
+  const stateFile = resolveStatePath(destination, statePath);
+  const lockPath = stateFile + '.lock';
+  let lock;
+  try {
+    lock = await open(lockPath, 'wx', 0o600);
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('Another UCS synchronization transaction is active; lock is held');
+    throw error;
+  }
+  try {
+    await lock.writeFile(JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }));
+    await lock.sync();
+    return await operation();
+  } finally {
+    await lock.close();
+    await rm(lockPath, { force: true });
+  }
+}
+
+export async function syncDirectories(options) {
+  return withSyncLock(options.destinationRoot, options.statePath, () => syncDirectoriesUnlocked(options));
+}
+
+/** Restore the most recent retained pre-sync destination snapshot. */
+async function rollbackSyncUnlocked({ destinationRoot, statePath } = {}) {
+  const destination = await realpath(destinationRoot);
+  const stateFile = resolveStatePath(destination, statePath);
+  const state = await readState(stateFile);
+  const latest = state.history.at(-1);
+  if (!latest) throw new Error('No retained UCS sync version is available to roll back');
+  const parent = path.dirname(destination);
+  const historyDir = path.join(parent, `.${path.basename(destination)}.ucs-history`);
+  const backup = path.resolve(latest.backupRoot);
+  if (path.dirname(backup) !== historyDir || !path.basename(backup).startsWith('v')) {
+    throw new Error('Rollback backup path failed validation');
+  }
+  assertSnapshot(latest.previousManifest, 'rollback previousManifest');
+  const temporary = path.join(parent, `.ucs-rollback-current-${randomUUID()}`);
+  await rename(destination, temporary);
+  try {
+    await rename(backup, destination);
+    const restored = await createManifest(destination, { maxFileBytes: latest.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES });
+    if (!sameManifest(latest.previousManifest, restored)) throw new Error('Rollback verification failed');
+    state.history.pop();
+    state.version += 1;
+    state.baseSnapshot = { ...restored, version: state.version, createdAt: new Date().toISOString() };
+    state.updatedAt = new Date().toISOString();
+    await atomicWriteJson(stateFile, state);
+    await rm(temporary, { recursive: true, force: true });
+    return { status: 'rolled-back', version: state.version, verified: true };
+  } catch (error) {
+    const failed = path.join(parent, `.ucs-rollback-failed-${randomUUID()}`);
+    try {
+      await rename(destination, failed);
+      await rename(temporary, destination);
+      await rename(failed, backup);
+    } catch (restoreError) {
+      throw new AggregateError([error, restoreError], 'Rollback failed and automatic restoration also failed');
+    }
+    throw error;
+  }
+}
+
+export async function rollbackSync(options = {}) {
+  return withSyncLock(options.destinationRoot, options.statePath, () => rollbackSyncUnlocked(options));
+}

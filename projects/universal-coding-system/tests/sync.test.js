@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createSnapshot, planThreeWaySync, syncDirectories, rollbackSync } from '../src/sync.js';
+
+async function fixture() {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'ucs-sync-'));
+  const source = path.join(parent, 'source');
+  const destination = path.join(parent, 'destination');
+  await mkdir(source);
+  await mkdir(destination);
+  return { parent, source, destination, cleanup: () => rm(parent, { recursive: true, force: true }) };
+}
+
+test('three-way planner applies source-only changes and preserves destination-only changes', async () => {
+  const base = { schemaVersion: 1, algorithm: 'sha256', entries: [
+    { path: 'same.txt', sha256: 'a'.repeat(64), bytes: 1 },
+    { path: 'remote.txt', sha256: 'b'.repeat(64), bytes: 1 }
+  ] };
+  const source = { ...base, entries: [{ path: 'same.txt', sha256: 'c'.repeat(64), bytes: 1 }, base.entries[1]] };
+  const destination = { ...base, entries: [base.entries[0], { path: 'remote.txt', sha256: 'd'.repeat(64), bytes: 1 }] };
+  const plan = planThreeWaySync(base, source, destination);
+  assert.deepEqual(plan.operations, [{ path: 'same.txt', action: 'write', sha256: 'c'.repeat(64) }]);
+  assert.deepEqual(plan.destinationOnly, ['remote.txt']);
+  assert.equal(plan.conflicts.length, 0);
+});
+
+test('three-way planner blocks divergent edits and recognizes convergence', () => {
+  const entry = { path: 'a.txt', sha256: 'a'.repeat(64), bytes: 1 };
+  const base = { schemaVersion: 1, algorithm: 'sha256', entries: [entry] };
+  const source = { ...base, entries: [{ ...entry, sha256: 'b'.repeat(64) }] };
+  const destination = { ...base, entries: [{ ...entry, sha256: 'c'.repeat(64) }] };
+  assert.equal(planThreeWaySync(base, source, destination).conflicts[0].reason, 'both-sides-changed');
+  const same = planThreeWaySync(base, source, source);
+  assert.deepEqual(same.converged, ['a.txt']);
+  assert.equal(same.conflicts.length, 0);
+});
+
+test('sync applies additions, modifications and deletions; verifies and records version', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.source, 'change.txt'), 'new');
+    await writeFile(path.join(f.source, 'add.txt'), 'added');
+    await writeFile(path.join(f.destination, 'change.txt'), 'old');
+    await writeFile(path.join(f.destination, 'delete.txt'), 'remove');
+    // The common ancestor is captured separately from the changed source.
+    const baseRoot = path.join(f.parent, 'base');
+    await mkdir(baseRoot);
+    await writeFile(path.join(baseRoot, 'change.txt'), 'old');
+    await writeFile(path.join(baseRoot, 'delete.txt'), 'remove');
+    const common = await createSnapshot(baseRoot);
+    const result = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: common });
+    assert.equal(result.status, 'synchronized');
+    assert.equal(result.applied, true);
+    assert.equal(result.verified, true);
+    assert.equal(await readFile(path.join(f.destination, 'change.txt'), 'utf8'), 'new');
+    assert.equal(await readFile(path.join(f.destination, 'add.txt'), 'utf8'), 'added');
+    await assert.rejects(readFile(path.join(f.destination, 'delete.txt')));
+    const second = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination });
+    assert.equal(second.status, 'unchanged');
+    assert.equal(second.version, 1);
+  } finally { await f.cleanup(); }
+});
+
+test('sync refuses conflicting edits without modifying destination', async () => {
+  const f = await fixture();
+  try {
+    const baseRoot = path.join(f.parent, 'base');
+    await mkdir(baseRoot);
+    await writeFile(path.join(baseRoot, 'a.txt'), 'base');
+    await writeFile(path.join(f.source, 'a.txt'), 'source');
+    await writeFile(path.join(f.destination, 'a.txt'), 'destination');
+    const base = await createSnapshot(baseRoot);
+    const result = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base });
+    assert.equal(result.status, 'conflict');
+    assert.equal(result.applied, false);
+    assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'destination');
+  } finally { await f.cleanup(); }
+});
+
+test('rollback restores the exact previous destination version', async () => {
+  const f = await fixture();
+  try {
+    const baseRoot = path.join(f.parent, 'base');
+    await mkdir(baseRoot);
+    await writeFile(path.join(baseRoot, 'a.txt'), 'old');
+    await writeFile(path.join(f.source, 'a.txt'), 'new');
+    await writeFile(path.join(f.destination, 'a.txt'), 'old');
+    const base = await createSnapshot(baseRoot);
+    await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base });
+    assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'new');
+    const result = await rollbackSync({ destinationRoot: f.destination });
+    assert.equal(result.status, 'rolled-back');
+    assert.equal(result.verified, true);
+    assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'old');
+  } finally { await f.cleanup(); }
+});
+
+test('sync fails closed without a trusted base and rejects overlapping roots', async () => {
+  const f = await fixture();
+  try {
+    await assert.rejects(syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination }), /trusted baseSnapshot/);
+    await assert.rejects(syncDirectories({ sourceRoot: f.source, destinationRoot: f.parent, baseSnapshot: { schemaVersion: 1, algorithm: 'sha256', entries: [] } }), /non-overlapping/);
+  } finally { await f.cleanup(); }
+});
+
+test('sync lock prevents concurrent writers from entering a transaction', async () => {
+  const f = await fixture();
+  try {
+    const baseRoot = path.join(f.parent, 'base');
+    await mkdir(baseRoot);
+    const base = await createSnapshot(baseRoot);
+    const lockPath = path.join(f.parent, '.destination.ucs-state.json.lock');
+    await writeFile(lockPath, 'held');
+    await assert.rejects(
+      syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base }),
+      /lock is held/
+    );
+    assert.equal((await (await import('node:fs/promises')).readdir(f.destination)).length, 0);
+  } finally { await f.cleanup(); }
+});
+
+test('sync rejects a stale explicitly supplied base after version advancement', async () => {
+  const f = await fixture();
+  try {
+    const baseRoot = path.join(f.parent, 'base');
+    await mkdir(baseRoot);
+    await writeFile(path.join(baseRoot, 'a.txt'), 'old');
+    await writeFile(path.join(f.source, 'a.txt'), 'new');
+    await writeFile(path.join(f.destination, 'a.txt'), 'old');
+    const base = await createSnapshot(baseRoot);
+    await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base });
+    await assert.rejects(
+      syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base }),
+      /version does not match/
+    );
+  } finally { await f.cleanup(); }
+});
+
+test('next sync recovers an interrupted directory swap from its journal', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.source, 'a.txt'), 'old');
+    await writeFile(path.join(f.destination, 'a.txt'), 'new');
+    const base = await createSnapshot(f.source);
+    const historyDir = path.join(f.parent, '.destination.ucs-history');
+    const backupRoot = path.join(historyDir, 'v1-recovery-fixture');
+    const stageRoot = path.join(f.parent, '.ucs-stage-recovery-fixture');
+    await mkdir(backupRoot, { recursive: true });
+    await mkdir(stageRoot);
+    await writeFile(path.join(backupRoot, 'a.txt'), 'old');
+    const journalPath = path.join(f.parent, '.destination.ucs-state.json.txn.json');
+    await writeFile(journalPath, JSON.stringify({ schemaVersion: 1, backupRoot, stageRoot }));
+    const result = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'old');
+    await assert.rejects(readFile(journalPath));
+  } finally { await f.cleanup(); }
+});
