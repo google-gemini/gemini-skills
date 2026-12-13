@@ -6,11 +6,13 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "lint": "node --check src/index.js && node --check src/cli.js",
+    "lint": "node --check src/index.js && node --check src/cli.js && node --check src/sync.js && node --check src/github-sync.js",
     "validate": "node src/cli.js validate .",
     "security": "node src/cli.js security .",
     "manifest": "node src/cli.js manifest .",
     "check": "npm run lint && npm test && npm run validate && npm run security"
   },
-  "engines": { "node": ">=20.0.0" }
+  "engines": {
+    "node": ">=20.0.0"
+  }
 }
