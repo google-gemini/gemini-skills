@@ -1,0 +1,22 @@
+name: Security regression
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'security/**']
+
+permissions:
+  contents: read
+
+jobs:
+  python-security-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile Python utilities
+        run: python -m compileall -q skills/gemini-omni-flash-api/scripts
+      - name: Run batch path regression tests
+        run: python -m unittest discover -s skills/gemini-omni-flash-api/tests -v

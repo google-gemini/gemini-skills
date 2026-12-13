@@ -56,13 +56,11 @@ export async function createGenieSession() {
         },
         { apiVersion: "v1beta", timeout: 30_000 },
     );
-    );
 
     try {
         const tokenResp = await serverAi.interactions.authTokens.create(
             interaction.id,
             { apiVersion: "v1beta", timeout: 30_000 },
-        );
         );
 
         return {
@@ -435,3 +433,7 @@ Fetch these canonical raw Markdown docs when verifying parameters or updates:
 - **Genie 4 Model Card & Guide**: [aistudio.google.com/docs/models/genie-4.md](https://aistudio.google.com/docs/models/genie-4.md)
 - **Interactions API Overview**: [aistudio.google.com/docs/interactions-overview.md](https://aistudio.google.com/docs/interactions-overview.md)
 - **Full Documentation Index**: [aistudio.google.com/llms.txt](https://aistudio.google.com/llms.txt)
+
+## Security controls
+
+See [SECURITY.md](SECURITY.md) for mandatory secure-use requirements for this skill.

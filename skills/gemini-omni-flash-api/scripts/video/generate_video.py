@@ -27,6 +27,7 @@ if hasattr(sys.stdout, "reconfigure"):
 # Load local upload helper logic inline to prevent dependency issues
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from upload_file import upload_file, wait_for_active
+from batch_security import validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY
 
 DEFAULT_MODEL = "gemini-omni-1.2-flash"
 
@@ -460,7 +461,7 @@ def generate_video(
 
     res_display = video_config.get("resolution", "default (720p)")
     print(f"\nSending generation request using official google-genai SDK and model '{model}'...")
-    print(f"Prompt: '{prompt_text}' | Aspect Ratio: {video_config.get('aspect_ratio', 'inherited')} | Resolution: {res_display} | Duration: {duration or 'default'}")
+    print(f"Prompt: [REDACTED] | Aspect Ratio: {video_config.get('aspect_ratio', 'inherited')} | Resolution: {res_display} | Duration: {duration or 'default'}")
     if res_display == "4k":
         print("Note: 4K video generation selected. Processing high-resolution video may take longer to complete.")
     if task:
@@ -521,7 +522,7 @@ def run_job(job):
     last_frame = job.get("last_frame")
     if last_frame and not first_frame:
         err = "last_frame must be used with first_frame (the model requires a starting frame when specifying a final frame)."
-        print(f"[Parallel] Failed: '{prompt}' - Error: {err}", file=sys.stderr)
+        print(f"[Parallel] Failed job - Error: {err}", file=sys.stderr)
         return {"job": job, "status": "FAILED", "error": err}
 
     aspect_ratio = job.get("aspect_ratio", "16:9")
@@ -541,7 +542,7 @@ def run_job(job):
     if not output_path:
         output_path = f"media/output_{slugify(prompt)}.mp4"
 
-    print(f"[Parallel] Dispatching: '{prompt}' (Output: {output_path})")
+    print(f"[Parallel] Dispatching job (Output: {output_path})")
     
     try:
         generate_video(
@@ -565,7 +566,7 @@ def run_job(job):
         return {"job": job, "status": "SUCCESS", "output_path": output_path}
     except Exception as e:
         cleaned_err = sanitize_error(e)
-        print(f"[Parallel] Failed: '{prompt}' - Error: {cleaned_err}", file=sys.stderr)
+        print(f"[Parallel] Failed job - Error: {cleaned_err}", file=sys.stderr)
         return {"job": job, "status": "FAILED", "error": cleaned_err}
 
 class SanitizedArgumentParser(argparse.ArgumentParser):
@@ -597,9 +598,12 @@ def main():
     # Parallel batch configuration options
     parser.add_argument("--batch", help="Path to a JSON file containing an array of generation jobs")
     parser.add_argument("--prompts-file", help="Path to a text file containing one prompt per line to run in parallel")
-    parser.add_argument("--concurrency", type=int, default=3, help="Maximum number of concurrent executions (default: 3)")
+    parser.add_argument("--concurrency", type=int, default=3, help=f"Maximum concurrent executions (1-{MAX_CONCURRENCY}; default: 3)")
+    parser.add_argument("--allow-external-paths", action="store_true", help="DANGEROUS: allow batch manifest paths outside its assets/ and outputs/ folders; trusted manifests only.")
 
     args = parser.parse_args()
+    if not 1 <= args.concurrency <= MAX_CONCURRENCY:
+        parser.error(f"--concurrency must be between 1 and {MAX_CONCURRENCY}.")
 
     if args.last_frame and not args.first_frame:
         parser.error("--last-frame must be used with --first-frame (the model requires a starting frame when specifying a final frame).")
@@ -617,10 +621,17 @@ def main():
             with open(args.batch, "r", encoding="utf-8") as f:
                 jobs = json.load(f)
             if not isinstance(jobs, list):
-                print("Error: Batch JSON file must contain a list/array of job objects.", file=sys.stderr)
-                sys.exit(1)
+                raise ValueError("Batch JSON must contain an array of job objects.")
+            if len(jobs) > MAX_BATCH_JOBS:
+                raise ValueError(f"Batch contains {len(jobs)} jobs; maximum is {MAX_BATCH_JOBS}.")
+            if not args.allow_external_paths:
+                batch_dir = os.path.dirname(os.path.abspath(args.batch))
+                jobs = [validate_batch_job(job, batch_dir) for job in jobs]
+            output_paths = [job.get("output") for job in jobs if job.get("output")]
+            if len(output_paths) != len(set(output_paths)):
+                raise ValueError("Batch jobs must not write to the same output path.")
         except Exception as e:
-            print(f"Error parsing Batch JSON: {sanitize_error(e)}", file=sys.stderr)
+            print(f"Error parsing or validating Batch JSON: {sanitize_error(e)}", file=sys.stderr)
             sys.exit(1)
 
         print(f"Loaded {len(jobs)} jobs from batch JSON. Running with concurrency={args.concurrency}...")
@@ -653,6 +664,8 @@ def main():
                         "previous_interaction_id": args.previous_interaction_id,
                         "timeout": args.timeout
                     })
+        if len(jobs) > MAX_BATCH_JOBS:
+            parser.error(f"Prompts file contains {len(jobs)} jobs; maximum is {MAX_BATCH_JOBS}.")
         print(f"Loaded {len(jobs)} prompts from text file. Running with concurrency={args.concurrency}...")
 
     # 3. Handle standard single prompt execution
@@ -708,11 +721,10 @@ def main():
     print(f"Total: {len(results)} | Success: {success_count} | Failed: {failed_count} | Skipped: {skipped_count}\n")
     for r in results:
         status_str = r["status"]
-        prompt = r["job"].get("prompt")
         if r["status"] == "SUCCESS":
-            print(f"  [{status_str}] '{prompt}' -> {r['output_path']}")
+            print(f"  [{status_str}] -> {r['output_path']}")
         else:
-            print(f"  [{status_str}] '{prompt}' -> Error: {r.get('error')}")
+            print(f"  [{status_str}] -> Error: {r.get('error')}")
     print("="*50)
 
     if failed_count > 0:

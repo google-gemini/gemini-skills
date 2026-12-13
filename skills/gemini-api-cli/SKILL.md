@@ -143,3 +143,7 @@ cat build.log | gemini-api generate "Extract unique compiler errors." --stdin --
 ```
 
 Full CLI reference: [aistudio.google.com/docs/cli.md](https://aistudio.google.com/docs/cli.md); docs index: [llms.txt](https://aistudio.google.com/llms.txt).
+
+## Security controls
+
+See [SECURITY.md](SECURITY.md) for mandatory secure-use requirements for this skill.
