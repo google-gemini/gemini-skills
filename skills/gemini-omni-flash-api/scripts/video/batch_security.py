@@ -17,15 +17,19 @@ def is_file_uri(value):
         return False
     if re.fullmatch(r"files/[A-Za-z0-9_-]+", value):
         return True
-    parsed = urlparse(value)
-    return (
-        parsed.scheme == "https"
-        and parsed.hostname == "generativelanguage.googleapis.com"
-        and re.fullmatch(r"/files/[A-Za-z0-9_-]+", parsed.path) is not None
-        and not parsed.username
-        and not parsed.password
-        and parsed.port in (None, 443)
-    )
+    try:
+        parsed = urlparse(value)
+        return (
+            parsed.scheme == "https"
+            and parsed.hostname == "generativelanguage.googleapis.com"
+            and re.fullmatch(r"/files/[A-Za-z0-9_-]+", parsed.path) is not None
+            and not parsed.username
+            and not parsed.password
+            and parsed.port in (None, 443)
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
 
 def safe_batch_path(value, root, must_exist=True):
     """Resolve a relative path under root, rejecting traversal and symlink escapes."""
