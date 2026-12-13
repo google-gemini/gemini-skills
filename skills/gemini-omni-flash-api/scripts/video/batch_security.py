@@ -1,0 +1,86 @@
+"""Security validation for untrusted Gemini Omni Flash batch manifests."""
+from pathlib import Path
+from urllib.parse import urlparse
+
+MAX_BATCH_JOBS = 100
+MAX_CONCURRENCY = 8
+
+ASSET_FIELDS = (
+    "first_frame", "last_frame", "image", "image_reference", "ref_image",
+    "video", "extend", "extend_video", "video_reference", "ref_video", "video_ref",
+)
+
+def is_file_uri(value):
+    if not isinstance(value, str):
+        return False
+    parsed = urlparse(value)
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname == "generativelanguage.googleapis.com"
+        and "/files/" in parsed.path
+    ) or value.startswith("files/")
+
+def safe_batch_path(value, root, must_exist=True):
+    """Resolve a relative path under root, rejecting traversal and symlink escapes."""
+    if not isinstance(value, str) or not value.strip() or "\x00" in value:
+        raise ValueError("Invalid batch file path")
+    candidate = Path(value)
+    if candidate.is_absolute() or candidate.drive:
+        raise ValueError("Absolute batch paths are not allowed")
+    if ".." in candidate.parts:
+        raise ValueError("Path traversal is not allowed")
+
+    root_path = Path(root).resolve(strict=True)
+    lexical = root_path / candidate
+    current = root_path
+    for part in candidate.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("Symlinks are not allowed in batch paths")
+
+    resolved = lexical.resolve(strict=must_exist)
+    try:
+        resolved.relative_to(root_path)
+    except ValueError:
+        raise ValueError("Path escapes permitted directory") from None
+
+    if must_exist and not resolved.is_file():
+        raise ValueError("Input must be a regular file")
+    if not must_exist and resolved.exists() and not resolved.is_file():
+        raise ValueError("Output path must be a regular file path")
+    return str(resolved)
+
+def validate_batch_job(job, batch_dir):
+    """Validate and normalize one batch job, returning a safe copy."""
+    if not isinstance(job, dict):
+        raise ValueError("Each batch job must be an object")
+    prompt = job.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("Each batch job requires a non-empty prompt")
+
+    normalized = dict(job)
+    batch_root = Path(batch_dir).resolve(strict=True)
+    asset_root = batch_root / "assets"
+    output_root = batch_root / "outputs"
+    if not asset_root.is_dir():
+        raise ValueError("Batch assets directory does not exist")
+    output_root.mkdir(parents=True, exist_ok=True)
+
+    for field in ASSET_FIELDS:
+        value = normalized.get(field)
+        if value is None or value == "":
+            continue
+        if isinstance(value, list):
+            normalized[field] = [
+                item if is_file_uri(item) else safe_batch_path(item, asset_root)
+                for item in value
+            ]
+        elif not is_file_uri(value):
+            normalized[field] = safe_batch_path(value, asset_root)
+
+    output = normalized.get("output")
+    if output:
+        normalized["output"] = safe_batch_path(output, output_root, must_exist=False)
+    else:
+        normalized["output"] = str(output_root / "generated_video.mp4")
+    return normalized
