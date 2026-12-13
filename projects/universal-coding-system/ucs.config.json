@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "maxFileBytes": 1048576,
+  "followSymlinks": false,
+  "allowExternalValidators": false,
+  "security": { "failOnHigh": true, "maxFindings": 1000 }
+}
