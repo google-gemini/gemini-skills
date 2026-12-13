@@ -57,6 +57,48 @@ def safe_batch_path(value, root, must_exist=True):
         raise ValueError("Output path must be a regular file path")
     return str(resolved)
 
+def validate_external_path_override(enabled, environ=None):
+    """Require a separate operator-controlled opt-in for external batch paths."""
+    import os
+    env = os.environ if environ is None else environ
+    if enabled and env.get("GEMINI_ALLOW_EXTERNAL_BATCH_PATHS") != "1":
+        raise ValueError(
+            "External batch paths require GEMINI_ALLOW_EXTERNAL_BATCH_PATHS=1 "
+            "in addition to --allow-external-paths"
+        )
+
+def write_output_exclusive(output_path, data):
+    """Create a new output without following a final symlink or overwriting a file.
+
+    The output directory is opened once and pinned by descriptor; the leaf is
+    created relative to that descriptor with O_EXCL and O_NOFOLLOW. Unsupported
+    platforms fail closed rather than silently using an unsafe path open.
+    """
+    import os
+    path = Path(output_path)
+    directory_flag = getattr(os, "O_DIRECTORY", 0)
+    nofollow_flag = getattr(os, "O_NOFOLLOW", 0)
+    if not directory_flag or not nofollow_flag:
+        raise NotImplementedError("Secure exclusive output creation is unavailable on this platform")
+    dir_fd = os.open(str(path.parent), os.O_RDONLY | directory_flag | nofollow_flag)
+    fd = None
+    try:
+        fd = os.open(
+            path.name,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow_flag,
+            0o600,
+            dir_fd=dir_fd,
+        )
+        with os.fdopen(fd, "wb") as stream:
+            fd = None
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+    finally:
+        if fd is not None:
+            os.close(fd)
+        os.close(dir_fd)
+
 def validate_batch_job(job, batch_dir):
     """Validate and normalize one batch job, returning a safe copy."""
     if not isinstance(job, dict):
