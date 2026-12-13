@@ -27,7 +27,7 @@ if hasattr(sys.stdout, "reconfigure"):
 # Load local upload helper logic inline to prevent dependency issues
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from upload_file import upload_file, wait_for_active
-from batch_security import validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY
+from batch_security import (validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY,\n                            is_file_uri, validate_external_path_override, write_output_exclusive)
 
 DEFAULT_MODEL = "gemini-omni-1.2-flash"
 
@@ -103,20 +103,12 @@ def sanitize_error(err):
 
     return err_str
 
-def is_file_uri(uri):
-    """Returns True if the string is a standard Gemini File URI."""
-    if not uri:
-        return False
-    return "files/" in uri and ("generativelanguage.googleapis.com" in uri or uri.startswith("files/"))
-
 def normalize_file_uri(uri):
-    """Normalizes any File API URI/reference to the standard format with query parameters stripped."""
-    if not uri:
-        return None
-    match = re.search(r'files/([a-zA-Z0-9]+)', uri)
-    if match:
-        file_id = match.group(1)
-        return f"https://generativelanguage.googleapis.com/files/{file_id}"
+    """Normalize only a strictly validated Gemini Files API URI."""
+    if not is_file_uri(uri):
+        raise ValueError("Invalid Gemini Files API URI")
+    if uri.startswith("files/"):
+        return f"https://generativelanguage.googleapis.com/{uri}"
     return strip_query_params(uri)
 
 def slugify(text):
@@ -277,8 +269,7 @@ def download_video_file(file_or_uri, output_path, client=None):
         if parent_dir:
             os.makedirs(parent_dir, exist_ok=True)
 
-        with open(output_path, "wb") as f:
-            f.write(video_bytes)
+        write_output_exclusive(output_path, video_bytes)
         print(f"Video successfully saved to: {output_path}")
     except Exception as e:
         raise RuntimeError(f"Error downloading video file via SDK: {sanitize_error(e)}")
@@ -489,7 +480,7 @@ def generate_video(
     except Exception as e:
         raise RuntimeError(f"Error generating video via SDK: {sanitize_error(e)}")
 
-    print(f"Generation complete for '{prompt}'! Processing response...")
+    print("Generation complete. Processing response...")
     
     interaction_id = interaction.id
     if interaction_id:
@@ -497,7 +488,7 @@ def generate_video(
     
     output_video = interaction.output_video
     if not output_video or not output_video.uri:
-        err_msg = f"No video content found in response for '{prompt}'."
+        err_msg = "No video content found in response."
         if video_path or extend_video or ref_videos:
             err_msg += (
                 "\nWARNING: IMPORTANT REGIONAL RESTRICTION: Uploading videos to use for video edits, extensions, or references is "
@@ -506,7 +497,7 @@ def generate_video(
         raise RuntimeError(err_msg)
 
     video_uri = output_video.uri
-    print(f"Generated video URI for '{prompt}': {strip_query_params(video_uri)}")
+    print(f"Generated video URI: {strip_query_params(video_uri)}")
     
     # Download the final video using the official google-genai SDK
     download_video_file(output_video or video_uri, output_path, client=client)
@@ -624,9 +615,12 @@ def main():
                 raise ValueError("Batch JSON must contain an array of job objects.")
             if len(jobs) > MAX_BATCH_JOBS:
                 raise ValueError(f"Batch contains {len(jobs)} jobs; maximum is {MAX_BATCH_JOBS}.")
+            validate_external_path_override(args.allow_external_paths)
             if not args.allow_external_paths:
                 batch_dir = os.path.dirname(os.path.abspath(args.batch))
                 jobs = [validate_batch_job(job, batch_dir) for job in jobs]
+            else:
+                print("WARNING: operator explicitly enabled external batch paths; manifest paths are not sandboxed.", file=sys.stderr)
             output_paths = [job.get("output") for job in jobs if job.get("output")]
             if len(output_paths) != len(set(output_paths)):
                 raise ValueError("Batch jobs must not write to the same output path.")
