@@ -25,6 +25,8 @@ test('planner detects divergent edits and convergent same-blob edits', () => {
   assert.equal(planRepositorySync(base, source, divergent).conflicts[0].path, 'a.txt');
   const converged = snapshot(4, 14, [blob('a.txt', 2)]);
   assert.deepEqual(planRepositorySync(base, source, converged).converged, ['a.txt']);
+  const executableSource = snapshot(5, 15, [{ ...blob('a.txt', 1), mode: '100755' }]);
+  assert.deepEqual(planRepositorySync(base, executableSource, base).changes.map(x => x.path), ['a.txt']);
 });
 
 function fakeClient({ protectedTarget = false } = {}) {
@@ -44,7 +46,7 @@ function fakeClient({ protectedTarget = false } = {}) {
     async getRef(_repo, branch) { return { object: { sha: branches[branch] } }; },
     async getCommit(_repo, id) { return commits[id]; },
     async getTree(_repo, id) { return { truncated: false, tree: trees[id] ?? [] }; },
-    async compareCommits(_repo, base, head) { return { status: 'ahead', base_commit: { sha: base }, merge_base_commit: { sha: base }, head_commit: { sha: head } }; },
+    async compareCommits(_repo, base, head) { return { status: 'ahead', base_commit: { sha: base }, merge_base_commit: { sha: base }, head_commit: { sha: head }, total_commits: 1, commits: [{ sha: head, commit: { message: 'test history item', author: { date: '2026-12-13T00:00:00Z' } } }] }; },
     async getBranchProtection() { return protectedTarget ? { required_status_checks: {} } : null; },
     async getRulesets() { return []; },
     async createTree(_repo, baseTree, entries) { calls.push(['tree', baseTree, entries]); return { sha: sha(40) }; },
@@ -82,6 +84,8 @@ test('sync creates a non-force fast-forward commit guarded by expected branch he
   assert.equal(result.status, 'synchronized');
   assert.equal(result.applied, true);
   assert.equal(result.commitSha, sha(41));
+  assert.equal(result.history.source[0].message, 'test history item');
+  assert.equal(result.history.destination[0].sha, sha(3));
   assert.equal(branches.target, sha(41));
   assert.deepEqual(calls.at(-1), ['updateRef', 'target', sha(41), sha(3)]);
 });
