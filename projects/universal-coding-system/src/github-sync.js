@@ -260,6 +260,15 @@ export async function rollbackGitHubSync({ client, repo, receipt, rollbackBranch
   if (current.object?.sha !== receipt.commitSha) {
     return { status: 'refused', reason: 'branch-head-moved', currentHeadSha: current.object?.sha };
   }
+  const syncCommit = await client.getCommit(repo, receipt.commitSha);
+  const parentSha = syncCommit.parents?.[0]?.sha;
+  if (parentSha !== receipt.targetHeadSha) {
+    throw new Error('Rollback receipt does not match the synchronization commit parent');
+  }
+  const parentCommit = await client.getCommit(repo, parentSha);
+  if (parentCommit.tree?.sha !== receipt.previousTreeSha) {
+    throw new Error('Rollback receipt previousTreeSha does not match the parent commit tree');
+  }
   const protectedTarget = await isProtected(client, repo, receipt.targetBranch);
   const rollbackCommit = await client.createCommit(repo, 'revert(ucs): restore repository state before synchronization',
     receipt.previousTreeSha, receipt.commitSha);
