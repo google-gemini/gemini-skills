@@ -27,7 +27,8 @@ if hasattr(sys.stdout, "reconfigure"):
 # Load local upload helper logic inline to prevent dependency issues
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from upload_file import upload_file, wait_for_active
-from batch_security import (validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY,\n                            is_file_uri, validate_external_path_override, write_output_exclusive)
+from batch_security import (validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY,
+                            is_file_uri, validate_external_path_override, write_output_exclusive)
 
 DEFAULT_MODEL = "gemini-omni-1.2-flash"
 
