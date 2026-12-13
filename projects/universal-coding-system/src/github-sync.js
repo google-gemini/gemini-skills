@@ -209,7 +209,7 @@ async function isProtected(client, repo, branch) {
     const exclude = rule.conditions?.ref_name?.exclude ?? [];
     const ref = `refs/heads/${branch}`;
     const matches = include.length === 0 || include.some(pattern => refPatternMatches(pattern, ref));
-    const excluded = exclude.some(pattern => refPatternMatches(pattern, ref));
+    const excluded = exclude.some(pattern => !pattern.startsWith('~') && refPatternMatches(pattern, ref));
     return matches && !excluded;
   });
   return Boolean(protection) || matching.length > 0 || (rulesets ?? []).some(rule => rule.unknown === true);
