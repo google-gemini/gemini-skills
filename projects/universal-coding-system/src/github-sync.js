@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 const API_VERSION = '2022-11-28';
 const SHA = /^[a-f0-9]{40}$/;
 const SAFE_BRANCH = /^[A-Za-z0-9._/-]+$/;
