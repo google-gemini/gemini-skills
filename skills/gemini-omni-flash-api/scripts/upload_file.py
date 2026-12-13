@@ -139,6 +139,8 @@ def upload_file(file_path, display_name=None):
 
         # Determine if terminal is interactive
         if is_file_object:
+            if file_size > 100 * 1024 * 1024 and not sys.stdin.isatty():
+                raise RuntimeError("Upload blocked: descriptor-backed video exceeds 100 MB in non-interactive mode.")
             print("Descriptor-backed upload: automatic path-based preprocessing is disabled to preserve the opened file identity.", file=sys.stderr)
         elif sys.stdin.isatty():
             print("\nWould you like to automatically pre-process this video first using prep_video.py?")
