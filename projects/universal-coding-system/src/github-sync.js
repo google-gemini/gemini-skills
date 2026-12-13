@@ -19,7 +19,7 @@ function assertSnapshot(snapshot, label) {
   }
   const seen = new Set();
   for (const item of snapshot.entries) {
-    if (!item || typeof item.path !== 'string' || !item.path || item.path.startsWith('/') ||
+    if (!item || typeof item.path !== 'string' || !item.path || item.path.startsWith('/') || item.path.includes('\\\\') || item.path.includes('\\0') ||
         item.path.split('/').some(p => !p || p === '.' || p === '..') ||
         typeof item.sha !== 'string' || !SHA.test(item.sha) || !['100644','100755','120000'].includes(item.mode) ||
         item.type !== 'blob' || seen.has(item.path)) throw new TypeError(`${label} contains an invalid tree entry`);
