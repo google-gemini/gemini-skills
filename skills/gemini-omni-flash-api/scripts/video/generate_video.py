@@ -27,6 +27,7 @@ if hasattr(sys.stdout, "reconfigure"):
 # Load local upload helper logic inline to prevent dependency issues
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from upload_file import upload_file, wait_for_active
+from batch_security import validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY
 
 DEFAULT_MODEL = "gemini-omni-1.2-flash"
 
@@ -597,9 +598,12 @@ def main():
     # Parallel batch configuration options
     parser.add_argument("--batch", help="Path to a JSON file containing an array of generation jobs")
     parser.add_argument("--prompts-file", help="Path to a text file containing one prompt per line to run in parallel")
-    parser.add_argument("--concurrency", type=int, default=3, help="Maximum number of concurrent executions (default: 3)")
+    parser.add_argument("--concurrency", type=int, default=3, help=f"Maximum concurrent executions (1-{MAX_CONCURRENCY}; default: 3)")
+    parser.add_argument("--allow-external-paths", action="store_true", help="DANGEROUS: allow batch manifest paths outside its assets/ and outputs/ folders; trusted manifests only.")
 
     args = parser.parse_args()
+    if not 1 <= args.concurrency <= MAX_CONCURRENCY:
+        parser.error(f"--concurrency must be between 1 and {MAX_CONCURRENCY}.")
 
     if args.last_frame and not args.first_frame:
         parser.error("--last-frame must be used with --first-frame (the model requires a starting frame when specifying a final frame).")
@@ -617,10 +621,14 @@ def main():
             with open(args.batch, "r", encoding="utf-8") as f:
                 jobs = json.load(f)
             if not isinstance(jobs, list):
-                print("Error: Batch JSON file must contain a list/array of job objects.", file=sys.stderr)
-                sys.exit(1)
+                raise ValueError("Batch JSON must contain an array of job objects.")
+            if len(jobs) > MAX_BATCH_JOBS:
+                raise ValueError(f"Batch contains {len(jobs)} jobs; maximum is {MAX_BATCH_JOBS}.")
+            if not args.allow_external_paths:
+                batch_dir = os.path.dirname(os.path.abspath(args.batch))
+                jobs = [validate_batch_job(job, batch_dir) for job in jobs]
         except Exception as e:
-            print(f"Error parsing Batch JSON: {sanitize_error(e)}", file=sys.stderr)
+            print(f"Error parsing or validating Batch JSON: {sanitize_error(e)}", file=sys.stderr)
             sys.exit(1)
 
         print(f"Loaded {len(jobs)} jobs from batch JSON. Running with concurrency={args.concurrency}...")
@@ -653,6 +661,8 @@ def main():
                         "previous_interaction_id": args.previous_interaction_id,
                         "timeout": args.timeout
                     })
+        if len(jobs) > MAX_BATCH_JOBS:
+            parser.error(f"Prompts file contains {len(jobs)} jobs; maximum is {MAX_BATCH_JOBS}.")
         print(f"Loaded {len(jobs)} prompts from text file. Running with concurrency={args.concurrency}...")
 
     # 3. Handle standard single prompt execution
