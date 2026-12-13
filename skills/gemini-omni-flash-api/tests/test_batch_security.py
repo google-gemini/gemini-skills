@@ -1,0 +1,74 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parents[1] / "scripts" / "video"
+sys.path.insert(0, str(SCRIPT_DIR))
+from batch_security import safe_batch_path, validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY
+
+class BatchSecurityTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.assets = self.root / "assets"
+        self.outputs = self.root / "outputs"
+        self.assets.mkdir()
+        self.outputs.mkdir()
+        (self.assets / "video.mp4").write_bytes(b"test")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_accept_valid_asset(self):
+        self.assertEqual(Path(safe_batch_path("video.mp4", self.assets)), self.assets / "video.mp4")
+
+    def test_reject_directory_traversal(self):
+        with self.assertRaises(ValueError):
+            safe_batch_path("../../secret.txt", self.assets)
+
+    def test_reject_absolute_path(self):
+        with self.assertRaises(ValueError):
+            safe_batch_path(str(self.root / "secret.txt"), self.assets)
+
+    def test_reject_missing_file(self):
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            safe_batch_path("missing.mp4", self.assets)
+
+    def test_reject_symlink_escape(self):
+        outside = self.root / "secret.txt"
+        outside.write_text("sensitive")
+        link = self.assets / "linked.txt"
+        try:
+            link.symlink_to(outside)
+        except OSError:
+            self.skipTest("Symlinks unavailable")
+        with self.assertRaises(ValueError):
+            safe_batch_path("linked.txt", self.assets)
+
+    def test_reject_invalid_batch_job(self):
+        with self.assertRaises(ValueError):
+            validate_batch_job("not-an-object", self.root)
+
+    def test_validate_batch_asset_and_output_roots(self):
+        batch = self.root / "batch"
+        (batch / "assets").mkdir(parents=True)
+        (batch / "outputs").mkdir()
+        (batch / "assets" / "v.mp4").write_bytes(b"x")
+        job = validate_batch_job({"prompt": "test", "video": "v.mp4", "output": "result.mp4"}, batch)
+        self.assertEqual(Path(job["video"]), batch / "assets" / "v.mp4")
+        self.assertEqual(Path(job["output"]), batch / "outputs" / "result.mp4")
+
+    def test_reject_output_traversal(self):
+        batch = self.root / "batch"
+        (batch / "assets").mkdir(parents=True)
+        (batch / "outputs").mkdir()
+        with self.assertRaises(ValueError):
+            validate_batch_job({"prompt": "x", "output": "../../victim"}, batch)
+
+    def test_limits_are_bounded(self):
+        self.assertEqual(MAX_BATCH_JOBS, 100)
+        self.assertLessEqual(MAX_CONCURRENCY, 8)
+
+if __name__ == "__main__":
+    unittest.main()
