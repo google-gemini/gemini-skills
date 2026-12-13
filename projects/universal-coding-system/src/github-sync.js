@@ -9,7 +9,7 @@ function assertSha(value, label) {
 }
 function assertBranch(value) {
   if (typeof value !== 'string' || !SAFE_BRANCH.test(value) || value.startsWith('/') ||
-      value.endsWith('/') || value.includes('..') || value.includes('//') || value.endsWith('.lock')) {
+      value.endsWith('/') || value.includes('..') || value.includes('//') || value.includes('@{') || value.endsWith('.') || value.endsWith('.lock') || value.split('/').some(part => part.startsWith('.'))) {
     throw new TypeError('Invalid Git branch name');
   }
 }
@@ -27,7 +27,7 @@ function assertSnapshot(snapshot, label) {
   }
 }
 function mapEntries(snapshot) { return new Map(snapshot.entries.map(entry => [entry.path, entry])); }
-function sameBlob(a, b) { return (a?.sha ?? null) === (b?.sha ?? null); }
+function sameBlob(a, b) { return (a?.sha ?? null) === (b?.sha ?? null) && (a?.mode ?? null) === (b?.mode ?? null); }
 
 export function planRepositorySync(baseSnapshot, sourceSnapshot, destinationSnapshot) {
   assertSnapshot(baseSnapshot, 'baseSnapshot');
@@ -154,6 +154,12 @@ export async function getRepositorySnapshot(client, repo, branch) {
   const treeSha = commit.tree?.sha;
   assertSha(treeSha, 'commit tree SHA');
   const tree = await client.getTree(repo, treeSha);
+  if ((tree.tree ?? []).some(item => item.type === 'commit' || item.mode === '160000')) {
+    throw new Error('Repository contains submodule entries; refusing incomplete synchronization');
+  }
+  if ((tree.tree ?? []).some(item => !['blob','tree'].includes(item.type))) {
+    throw new Error('Repository tree contains an unsupported entry type');
+  }
   const entries = (tree.tree ?? []).filter(item => item.type === 'blob').map(item => ({
     path: item.path, sha: item.sha, mode: item.mode, type: item.type, size: item.size ?? null
   })).sort((a,b) => a.path.localeCompare(b.path));
