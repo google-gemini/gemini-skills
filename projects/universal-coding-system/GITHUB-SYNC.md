@@ -38,7 +38,7 @@ if (result.status === 'synchronized' && result.applied) {
 
 `getRepositorySnapshot(client, repo, branch)` reads the branch ref, commit, and recursive Git tree. It returns commit SHA, tree SHA, and sorted blob entries (path, blob SHA, mode, type, size). A truncated tree is rejected; partial repository state is never accepted.
 
-The base snapshot must be a trusted common ancestor of both source and destination. The engine asks GitHub's compare endpoint to prove that the base commit is an ancestor of each branch. Diverged, behind, unknown, or incomplete ancestry results abort the operation.
+The base snapshot must be a trusted common ancestor of both source and destination. UCS fetches the base commit's actual Git tree and verifies every path, blob SHA and mode against the supplied snapshot before proceeding. It then asks GitHub's compare endpoint to prove that the base commit is an ancestor of each branch. A fabricated, stale or mismatched manifest is rejected. Diverged, behind, unknown, or incomplete ancestry results abort the operation.
 
 ## State comparison and commit history
 
