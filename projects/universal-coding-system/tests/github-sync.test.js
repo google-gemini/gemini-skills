@@ -32,11 +32,13 @@ test('planner detects divergent edits and convergent same-blob edits', () => {
 function fakeClient({ protectedTarget = false } = {}) {
   const branches = { source: sha(2), target: sha(3) };
   const commits = {
+    [sha(1)]: { tree: { sha: sha(11) } },
     [sha(2)]: { tree: { sha: sha(12) } },
     [sha(3)]: { tree: { sha: sha(13) } },
     [sha(41)]: { tree: { sha: sha(40) }, parents: [{ sha: sha(3) }] }
   };
   const trees = {
+    [sha(11)]: { tree: [] },
     [sha(12)]: { tree: [blob('source.txt', 20)] },
     [sha(13)]: { tree: [blob('dest.txt', 30)] }
   };
@@ -107,7 +109,7 @@ test('sync conflict is fail-closed and creates no Git objects or refs', async ()
   const { client, calls } = fakeClient();
   client.getTree = async (_repo, id) => ({
     truncated: false,
-    tree: id === sha(12) ? [blob('same.txt', 2)] : [blob('same.txt', 3)]
+    tree: id === sha(11) ? [blob('same.txt', 1)] : id === sha(12) ? [blob('same.txt', 2)] : [blob('same.txt', 3)]
   });
   const result = await syncGitHubRepository({
     client, repo: 'owner/repo', sourceBranch: 'source', destinationBranch: 'target',
@@ -227,5 +229,14 @@ test('rollback validates the receipt against the actual synchronization commit p
     client, repo: 'owner/repo',
     receipt: { commitSha: sha(41), previousTreeSha: sha(13), targetHeadSha: sha(3), targetBranch: 'target' }
   }), /commit parent/);
+  assert.equal(calls.length, 0);
+});
+
+test('sync rejects a forged or stale base manifest that does not match its Git commit', async () => {
+  const { client, calls } = fakeClient();
+  await assert.rejects(syncGitHubRepository({
+    client, repo: 'owner/repo', sourceBranch: 'source', destinationBranch: 'target',
+    baseSnapshot: snapshot(1, 11, [blob('forged.txt', 99)])
+  }), /does not match its Git commit tree/);
   assert.equal(calls.length, 0);
 });
