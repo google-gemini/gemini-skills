@@ -112,6 +112,69 @@ def write_output_exclusive(output_path, data):
             os.close(fd)
         os.close(dir_fd)
 
+
+def open_batch_asset(path, root):
+    """Open a validated batch asset beneath a pinned root without following symlinks.
+
+    The returned binary stream owns the final descriptor. Upload code must consume
+    this stream directly; it must not reopen the original path.
+    """
+    import os
+    import stat
+    candidate = Path(os.path.abspath(os.fspath(path)))
+    root_path = Path(root).resolve(strict=True)
+    try:
+        relative = candidate.relative_to(root_path)
+    except ValueError:
+        raise ValueError("Batch asset escapes permitted directory") from None
+    if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+        raise ValueError("Invalid batch asset path")
+
+    directory_flag = getattr(os, "O_DIRECTORY", 0)
+    nofollow_flag = getattr(os, "O_NOFOLLOW", 0)
+    if not directory_flag or not nofollow_flag or not hasattr(os, "supports_dir_fd"):
+        raise NotImplementedError("Descriptor-backed secure input is unavailable on this platform")
+    if os.open not in os.supports_dir_fd:
+        raise NotImplementedError("Descriptor-relative secure input is unavailable on this platform")
+
+    # Walk the canonical root from filesystem root, pinning every directory.
+    current_fd = os.open(os.sep, os.O_RDONLY | directory_flag)
+    file_fd = None
+    try:
+        for component in root_path.parts[1:]:
+            next_fd = os.open(
+                component,
+                os.O_RDONLY | directory_flag | nofollow_flag,
+                dir_fd=current_fd,
+            )
+            os.close(current_fd)
+            current_fd = next_fd
+
+        for component in relative.parts[:-1]:
+            next_fd = os.open(
+                component,
+                os.O_RDONLY | directory_flag | nofollow_flag,
+                dir_fd=current_fd,
+            )
+            os.close(current_fd)
+            current_fd = next_fd
+
+        file_fd = os.open(
+            relative.parts[-1],
+            os.O_RDONLY | nofollow_flag | getattr(os, "O_NONBLOCK", 0),
+            dir_fd=current_fd,
+        )
+        metadata = os.fstat(file_fd)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("Batch asset must be a regular file")
+        stream = os.fdopen(file_fd, "rb")
+        file_fd = None
+        return stream
+    finally:
+        if file_fd is not None:
+            os.close(file_fd)
+        os.close(current_fd)
+
 def validate_batch_job(job, batch_dir):
     """Validate and normalize one batch job, returning a safe copy."""
     if not isinstance(job, dict):
