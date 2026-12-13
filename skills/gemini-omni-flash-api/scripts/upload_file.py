@@ -6,6 +6,7 @@ Uses the official google-genai SDK.
 
 import argparse
 import json
+import io
 import mimetypes
 import os
 import re
@@ -115,8 +116,18 @@ def upload_file(file_path, display_name=None):
     if not get_api_key():
         raise RuntimeError("Error: GEMINI_API_KEY environment variable is not set.")
 
-    file_size = os.path.getsize(file_path)
-    mime_type = detect_mime_type(file_path)
+    is_file_object = isinstance(file_path, io.IOBase)
+    if is_file_object:
+        try:
+            file_size = os.fstat(file_path.fileno()).st_size
+        except (AttributeError, OSError, io.UnsupportedOperation) as exc:
+            raise ValueError("Descriptor-backed upload requires a seekable regular file") from exc
+        source_name = getattr(file_path, "name", "upload.bin")
+        mime_type = detect_mime_type(os.fspath(source_name) if isinstance(source_name, (str, os.PathLike)) else "upload.bin")
+    else:
+        file_size = os.path.getsize(file_path)
+        source_name = os.fspath(file_path)
+        mime_type = detect_mime_type(source_name)
 
     # Large video file size check (>25MB)
     is_video = mime_type.startswith("video/")
@@ -127,7 +138,9 @@ def upload_file(file_path, display_name=None):
         print("high-resolution videos will significantly increase upload times and may cause Out-Of-Memory (OOM) errors.")
 
         # Determine if terminal is interactive
-        if sys.stdin.isatty():
+        if is_file_object:
+            print("Descriptor-backed upload: automatic path-based preprocessing is disabled to preserve the opened file identity.", file=sys.stderr)
+        elif sys.stdin.isatty():
             print("\nWould you like to automatically pre-process this video first using prep_video.py?")
             print("This will trim, scale, and optimize the video to ensure a fast, OOM-safe upload.")
             try:
@@ -174,7 +187,7 @@ def upload_file(file_path, display_name=None):
                 print("Proceeding with upload in non-interactive mode...", file=sys.stderr)
 
     if not display_name:
-        display_name = os.path.basename(file_path)
+        display_name = os.path.basename(os.fspath(source_name))
 
     print(f"Preparing upload of '{file_path}' ({file_size} bytes, type: {mime_type})...")
 
@@ -188,6 +201,8 @@ def upload_file(file_path, display_name=None):
             display_name=display_name,
             mime_type=mime_type,
         )
+        if is_file_object:
+            file_path.seek(0)
         file_obj = client.files.upload(file=file_path, config=config)
         # Convert Pydantic File model to dictionary with both camelCase and snake_case keys for compatibility
         file_dict = json.loads(file_obj.model_dump_json())
