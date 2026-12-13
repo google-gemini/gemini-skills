@@ -82,6 +82,7 @@ def write_output_exclusive(output_path, data):
         raise NotImplementedError("Secure exclusive output creation is unavailable on this platform")
     dir_fd = os.open(str(path.parent), os.O_RDONLY | directory_flag | nofollow_flag)
     fd = None
+    created = False
     try:
         fd = os.open(
             path.name,
@@ -89,11 +90,19 @@ def write_output_exclusive(output_path, data):
             0o600,
             dir_fd=dir_fd,
         )
+        created = True
         with os.fdopen(fd, "wb") as stream:
             fd = None
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
+    except Exception:
+        if created:
+            try:
+                os.unlink(path.name, dir_fd=dir_fd)
+            except OSError:
+                pass
+        raise
     finally:
         if fd is not None:
             os.close(fd)
