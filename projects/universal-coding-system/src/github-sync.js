@@ -183,13 +183,15 @@ async function assertAncestor(client, repo, baseSha, headSha, label) {
 function refPatternMatches(pattern, ref) {
   if (pattern === '~ALL' || pattern === '~DEFAULT_BRANCH') return true;
   let expression = '^';
+  const slash = String.fromCharCode(92);
+  const meta = new Set([slash, '.', '^', '$', '+', '?', '(', ')', '[', ']', '{', '}', '|']);
   for (let i = 0; i < pattern.length; i += 1) {
     const char = pattern[i];
     if (char === '*') {
       if (pattern[i + 1] === '*') { expression += '.*'; i += 1; }
       else expression += '[^/]*';
     } else {
-      expression += '\\\\.^$+?()[]{}|'.includes(char) ? '\\\\' + char : char;
+      expression += meta.has(char) ? slash + char : char;
     }
   }
   expression += '$';
