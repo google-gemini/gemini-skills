@@ -1,6 +1,7 @@
 """Security validation for untrusted Gemini Omni Flash batch manifests."""
 from pathlib import Path
 from urllib.parse import urlparse
+import re
 
 MAX_BATCH_JOBS = 100
 MAX_CONCURRENCY = 8
@@ -13,12 +14,17 @@ ASSET_FIELDS = (
 def is_file_uri(value):
     if not isinstance(value, str):
         return False
+    if re.fullmatch(r"files/[A-Za-z0-9_-]+", value):
+        return True
     parsed = urlparse(value)
     return (
         parsed.scheme == "https"
         and parsed.hostname == "generativelanguage.googleapis.com"
-        and "/files/" in parsed.path
-    ) or value.startswith("files/")
+        and re.fullmatch(r"/files/[A-Za-z0-9_-]+", parsed.path) is not None
+        and not parsed.username
+        and not parsed.password
+        and parsed.port in (None, 443)
+    )
 
 def safe_batch_path(value, root, must_exist=True):
     """Resolve a relative path under root, rejecting traversal and symlink escapes."""
