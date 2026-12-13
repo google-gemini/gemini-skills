@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  planRepositorySync, syncGitHubRepository, rollbackGitHubSync, createGitHubRestClient
+  planRepositorySync, getRepositorySnapshot, syncGitHubRepository, rollbackGitHubSync, createGitHubRestClient
 } from '../src/github-sync.js';
 
 const sha = n => n.toString(16).padStart(40, '0');
@@ -206,4 +206,26 @@ test('ruleset glob patterns protect matching destination branches', async () => 
   assert.equal(result.status, 'pull-request-created');
   assert.equal(branches['release/target'], sha(3));
   assert.ok(calls.some(call => call[0] === 'pr'));
+});
+
+test('repository snapshot rejects submodule entries instead of silently omitting them', async () => {
+  const { client } = fakeClient();
+  client.getTree = async () => ({
+    truncated: false,
+    tree: [{ path: 'vendor/submodule', mode: '160000', type: 'commit', sha: sha(70) }]
+  });
+  await assert.rejects(getRepositorySnapshot(client, 'owner/repo', 'source'), /submodule entries/);
+});
+
+test('rollback validates the receipt against the actual synchronization commit parent', async () => {
+  const { client, branches, calls } = fakeClient();
+  branches.target = sha(41);
+  client.getCommit = async (_repo, id) => id === sha(41)
+    ? { tree: { sha: sha(40) }, parents: [{ sha: sha(55) }] }
+    : { tree: { sha: sha(13) } };
+  await assert.rejects(rollbackGitHubSync({
+    client, repo: 'owner/repo',
+    receipt: { commitSha: sha(41), previousTreeSha: sha(13), targetHeadSha: sha(3), targetBranch: 'target' }
+  }), /commit parent/);
+  assert.equal(calls.length, 0);
 });
