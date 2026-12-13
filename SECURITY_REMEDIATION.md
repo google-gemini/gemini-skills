@@ -13,6 +13,14 @@ This branch remediates several confirmed issues in the Gemini Omni Flash video u
 - Replaces curl-to-shell installer guidance with download, inspect, and verify-before-execution instructions.
 - Adds regression tests for URI spoofing, explicit external-path opt-in, output overwrite/symlink protection, file permissions, and prompt redaction.
 
+## Input-side TOCTOU remediation
+
+- `open_batch_asset()` walks the canonical authorized root and relative path using directory file descriptors and `O_NOFOLLOW`; it rejects symlink components and non-regular files.
+- The batch job carries `_asset_root` from validation through `run_job()` to `generate_video()` and every local asset upload. Explicit external-path mode remains opt-in but also uses descriptor-backed opening.
+- The upload helper accepts the already-open binary stream. The SDK upload implementation supports file-like objects, so the original path is not reopened between validation and upload.
+- `--strip-audio` stages bytes from the opened descriptor into a private temporary directory before ffmpeg; it does not ask ffmpeg to reopen the untrusted original path.
+- Race regression tests exercise replacement after opening and symlink swaps at the file and parent-directory levels.
+
 ## Tests
 
 The existing GitHub Actions workflow runs:
@@ -26,7 +34,7 @@ The new regression tests are included in the existing unittest discovery path.
 
 ## Residual risks / not closed by this branch
 
-- **TOCTOU on input asset path handoff remains partially unresolved.** Batch path validation still returns a filesystem path that is opened later by the upload helper. The output writer now pins the final output directory and refuses final-component symlinks, but a complete input-side race fix requires descriptor-based file upload through the SDK (or a securely staged copy) and platform-specific handling. Do not treat SEC-01 as fully remediated.
+- **Input-side TOCTOU mitigation implemented; validation pending.** Batch jobs now carry their authorized asset root into execution. Local assets are opened by walking directory descriptors with `O_DIRECTORY`/`O_NOFOLLOW`, and the final file is opened with `O_NOFOLLOW` and checked with `fstat()` to be a regular file. The same open file object is passed to `google-genai` `client.files.upload()` rather than reopening the path. Audio stripping first copies bytes from that already-open descriptor into a private temporary directory before invoking ffmpeg. External-path opt-in still uses descriptor-backed opening from `/` and rejects symlinked path components. Automated race tests cover file replacement after open and symlink substitution of both the leaf and a parent directory. SEC-01 should be considered **mitigated in code, pending CI and reviewer validation**; platforms lacking the required descriptor-relative primitives fail closed.
 - The external-path environment variable is an operator safety gate, not a signature or provenance verification system. External paths remain outside the batch sandbox by design when explicitly enabled. Do not enable it for untrusted manifests.
 - Upstream installer integrity can only be cryptographically verified when the upstream project publishes a trusted checksum/signature and verification key. The documentation now requires checking available upstream integrity metadata; it does not invent or pin a checksum.
 - Dependency/SBOM coverage, cross-skill application authorization, and main-branch protection are outside this code patch.
