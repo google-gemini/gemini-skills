@@ -167,6 +167,11 @@ async function assertAncestor(client, repo, baseSha, headSha, label) {
   if (!['ahead','identical'].includes(comparison.status)) {
     throw new Error(`Trusted base is not an ancestor of ${label} (${comparison.status ?? 'unknown'}); refusing synchronization`);
   }
+  return (comparison.commits ?? []).map(item => ({
+    sha: item.sha, message: item.commit?.message ?? '',
+    authorDate: item.commit?.author?.date ?? null,
+    committerDate: item.commit?.committer?.date ?? null
+  }));
 }
 
 async function isProtected(client, repo, branch) {
@@ -205,13 +210,14 @@ export async function syncGitHubRepository({
     getRepositorySnapshot(client, repo, sourceBranch),
     getRepositorySnapshot(client, repo, destinationBranch)
   ]);
-  await Promise.all([
+  const [sourceHistory, destinationHistory] = await Promise.all([
     assertAncestor(client, repo, baseSnapshot.commitSha, source.commitSha, 'source branch'),
     assertAncestor(client, repo, baseSnapshot.commitSha, destination.commitSha, 'destination branch')
   ]);
+  const history = { source: sourceHistory, destination: destinationHistory };
   const plan = planRepositorySync(baseSnapshot, source, destination);
-  if (plan.conflicts.length) return { status: 'conflict', applied: false, source, destination, ...plan };
-  if (!plan.changes.length) return { status: 'unchanged', applied: false, source, destination, ...plan };
+  if (plan.conflicts.length) return { status: 'conflict', applied: false, source, destination, history, ...plan };
+  if (!plan.changes.length) return { status: 'unchanged', applied: false, source, destination, history, ...plan };
 
   const protectedTarget = await isProtected(client, repo, destinationBranch);
   const tree = plan.changes.map(change => change.action === 'delete'
@@ -231,12 +237,12 @@ export async function syncGitHubRepository({
       destinationBranch, 'Draft synchronization PR created by UCS. Review repository diff and required checks before merging.');
     return { status: 'pull-request-created', applied: false, protected: true, rollbackEligible: false,
       prUrl: pr.html_url, commitSha: commit.sha, syncBranch, targetBranch: destinationBranch,
-      previousTreeSha: destination.treeSha, targetHeadSha: destination.commitSha, source, destination, ...plan };
+      previousTreeSha: destination.treeSha, targetHeadSha: destination.commitSha, source, destination, history, ...plan };
   }
   await client.updateRef(repo, destinationBranch, commit.sha, destination.commitSha);
   return { status: 'synchronized', applied: true, protected: false, commitSha: commit.sha,
     targetBranch, previousTreeSha: destination.treeSha, targetHeadSha: destination.commitSha,
-    source, destination, ...plan };
+    source, destination, history, ...plan };
 }
 
 /**
