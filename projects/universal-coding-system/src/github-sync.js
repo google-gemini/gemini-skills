@@ -146,15 +146,13 @@ export function createGitHubRestClient({ token, fetchImpl = globalThis.fetch, ap
   };
 }
 
-export async function getRepositorySnapshot(client, repo, branch) {
-  assertBranch(branch);
-  const ref = await client.getRef(repo, branch);
-  const commitSha = ref.object?.sha;
-  assertSha(commitSha, 'branch commit SHA');
+async function snapshotAtCommit(client, repo, commitSha) {
+  assertSha(commitSha, 'commit SHA');
   const commit = await client.getCommit(repo, commitSha);
   const treeSha = commit.tree?.sha;
   assertSha(treeSha, 'commit tree SHA');
   const tree = await client.getTree(repo, treeSha);
+  if (tree.truncated) throw new Error('Repository tree is truncated; refusing incomplete synchronization');
   if ((tree.tree ?? []).some(item => item.type === 'commit' || item.mode === '160000')) {
     throw new Error('Repository contains submodule entries; refusing incomplete synchronization');
   }
@@ -167,6 +165,27 @@ export async function getRepositorySnapshot(client, repo, branch) {
   const snapshot = { commitSha, treeSha, entries };
   assertSnapshot(snapshot, 'repository snapshot');
   return snapshot;
+}
+
+async function assertTrustedBaseMatchesGit(client, repo, baseSnapshot) {
+  const actual = await snapshotAtCommit(client, repo, baseSnapshot.commitSha);
+  if (actual.treeSha !== baseSnapshot.treeSha || actual.entries.length !== baseSnapshot.entries.length) {
+    throw new Error('Trusted base snapshot does not match its Git commit tree');
+  }
+  const expected = mapEntries(baseSnapshot);
+  for (const entry of actual.entries) {
+    if (!sameBlob(expected.get(entry.path), entry)) {
+      throw new Error('Trusted base snapshot does not match its Git commit tree');
+    }
+  }
+}
+
+export async function getRepositorySnapshot(client, repo, branch) {
+  assertBranch(branch);
+  const ref = await client.getRef(repo, branch);
+  const commitSha = ref.object?.sha;
+  assertSha(commitSha, 'branch commit SHA');
+  return snapshotAtCommit(client, repo, commitSha);
 }
 
 async function assertAncestor(client, repo, baseSha, headSha, label) {
@@ -231,6 +250,7 @@ export async function syncGitHubRepository({
     throw new Error('Source, destination and sync branches must be distinct');
   }
   assertSnapshot(baseSnapshot, 'baseSnapshot');
+  await assertTrustedBaseMatchesGit(client, repo, baseSnapshot);
   const [source, destination] = await Promise.all([
     getRepositorySnapshot(client, repo, sourceBranch),
     getRepositorySnapshot(client, repo, destinationBranch)
