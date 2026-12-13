@@ -42,7 +42,7 @@ The base snapshot must be a trusted common ancestor of both source and destinati
 
 ## State comparison and commit history
 
-The planner compares base/source/destination blob identities per path:
+The planner compares base/source/destination blob SHA and Git mode per path, so executable-bit and symlink-mode changes are not silently ignored:
 
 | Source changed | Destination changed | Action |
 |---|---|---|
@@ -52,9 +52,9 @@ The planner compares base/source/destination blob identities per path:
 | yes, same resulting blob | yes, same resulting blob | converged |
 | yes, different result | yes, different result | conflict; abort all writes |
 
-Deletion is represented by the absence of a path in the Git tree. Symlink entries remain Git blobs with mode `120000`; the engine does not dereference them. Submodules are not included in the blob manifest; do not use this engine to synchronize repositories whose submodule pointer changes are material until explicit submodule support is added.
+Deletion is represented by the absence of a path in the Git tree. Symlink entries remain Git blobs with mode `120000`; the engine does not dereference them. Submodule entries are detected and cause the snapshot to fail closed; submodule pointer synchronization is not supported.
 
-The result includes `history.source` and `history.destination` commit summaries returned by GitHub's compare endpoint, plus the exact source/destination head and tree SHAs. The GitHub compare API can limit returned commit details for very large ranges; use the commit SHAs and compare URL for authoritative full-history inspection.
+The result includes `history.source` and `history.destination` commit summaries returned by GitHub's compare endpoint, plus the exact source/destination head and tree SHAs. Each summary includes commit SHA, message, author date and committer date. The GitHub compare API can limit returned commit details for very large ranges; use the commit SHAs and compare URL for authoritative full-history inspection.
 
 ## Branch protection
 
