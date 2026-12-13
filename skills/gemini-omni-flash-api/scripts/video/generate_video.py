@@ -627,6 +627,9 @@ def main():
             if not args.allow_external_paths:
                 batch_dir = os.path.dirname(os.path.abspath(args.batch))
                 jobs = [validate_batch_job(job, batch_dir) for job in jobs]
+            output_paths = [job.get("output") for job in jobs if job.get("output")]
+            if len(output_paths) != len(set(output_paths)):
+                raise ValueError("Batch jobs must not write to the same output path.")
         except Exception as e:
             print(f"Error parsing or validating Batch JSON: {sanitize_error(e)}", file=sys.stderr)
             sys.exit(1)
