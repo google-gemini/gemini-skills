@@ -641,6 +641,11 @@ def main():
                 jobs = [validate_batch_job(job, batch_dir) for job in jobs]
             else:
                 print("WARNING: operator explicitly enabled external batch paths; manifest paths are not sandboxed.", file=sys.stderr)
+                # External-path mode bypasses the assets/ sandbox, but local files
+                # still use descriptor-relative, no-symlink opening before upload.
+                for job in jobs:
+                    if isinstance(job, dict):
+                        job["_asset_root"] = os.path.abspath(os.sep)
             output_paths = [job.get("output") for job in jobs if job.get("output")]
             if len(output_paths) != len(set(output_paths)):
                 raise ValueError("Batch jobs must not write to the same output path.")
