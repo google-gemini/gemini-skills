@@ -106,10 +106,14 @@ export function createGitHubRestClient({ token, fetchImpl = globalThis.fetch, ap
         return await request(`/repos/${repo}/branches/${encodeURIComponent(branch).replaceAll('%2F','/')}/protection`);
       } catch (error) {
         if (error.status === 404) return null;
+        if (error.status === 403) return { unknown: true }; // treat unreadable protection as protected
         throw error;
       }
     },
-    async getRulesets(repo) { return request(`/repos/${repo}/rulesets?includes_parents=true`); },
+    async getRulesets(repo) {
+      try { return await request(`/repos/${repo}/rulesets?includes_parents=true`); }
+      catch (error) { if (error.status === 403) return [{ unknown: true }]; throw error; }
+    },
     async createBlob(repo, content, encoding = 'base64') {
       return request(`/repos/${repo}/git/blobs`, { method: 'POST', expected: [201], body: { content, encoding } });
     },
@@ -179,7 +183,7 @@ async function isProtected(client, repo, branch) {
     const matches = include.length === 0 || include.some(pattern => pattern === '~DEFAULT_BRANCH' || pattern === ref || pattern === 'refs/heads/**' || pattern === 'refs/heads/*');
     return matches && !exclude.includes(ref);
   });
-  return Boolean(protection) || matching.length > 0;
+  return Boolean(protection) || matching.length > 0 || (rulesets ?? []).some(rule => rule.unknown === true);
 }
 
 /**
@@ -225,9 +229,9 @@ export async function syncGitHubRepository({
     await client.updateRef(repo, syncBranch, commit.sha, destination.commitSha);
     const pr = await client.createPullRequest(repo, 'UCS repository synchronization', syncBranch,
       destinationBranch, 'Draft synchronization PR created by UCS. Review repository diff and required checks before merging.');
-    return { status: 'pull-request-created', applied: false, protected: true, prUrl: pr.html_url,
-      commitSha: commit.sha, targetBranch, previousTreeSha: destination.treeSha,
-      targetHeadSha: destination.commitSha, source, destination, ...plan };
+    return { status: 'pull-request-created', applied: false, protected: true, rollbackEligible: false,
+      prUrl: pr.html_url, commitSha: commit.sha, syncBranch, targetBranch: destinationBranch,
+      previousTreeSha: destination.treeSha, targetHeadSha: destination.commitSha, source, destination, ...plan };
   }
   await client.updateRef(repo, destinationBranch, commit.sha, destination.commitSha);
   return { status: 'synchronized', applied: true, protected: false, commitSha: commit.sha,
