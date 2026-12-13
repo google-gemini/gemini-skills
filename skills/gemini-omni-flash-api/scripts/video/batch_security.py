@@ -17,15 +17,19 @@ def is_file_uri(value):
         return False
     if re.fullmatch(r"files/[A-Za-z0-9_-]+", value):
         return True
-    parsed = urlparse(value)
-    return (
-        parsed.scheme == "https"
-        and parsed.hostname == "generativelanguage.googleapis.com"
-        and re.fullmatch(r"/files/[A-Za-z0-9_-]+", parsed.path) is not None
-        and not parsed.username
-        and not parsed.password
-        and parsed.port in (None, 443)
-    )
+    try:
+        parsed = urlparse(value)
+        return (
+            parsed.scheme == "https"
+            and parsed.hostname == "generativelanguage.googleapis.com"
+            and re.fullmatch(r"/files/[A-Za-z0-9_-]+", parsed.path) is not None
+            and not parsed.username
+            and not parsed.password
+            and parsed.port in (None, 443)
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
 
 def safe_batch_path(value, root, must_exist=True):
     """Resolve a relative path under root, rejecting traversal and symlink escapes."""
@@ -56,6 +60,120 @@ def safe_batch_path(value, root, must_exist=True):
     if not must_exist and resolved.exists() and not resolved.is_file():
         raise ValueError("Output path must be a regular file path")
     return str(resolved)
+
+def validate_external_path_override(enabled, environ=None):
+    """Require a separate operator-controlled opt-in for external batch paths."""
+    import os
+    env = os.environ if environ is None else environ
+    if enabled and env.get("GEMINI_ALLOW_EXTERNAL_BATCH_PATHS") != "1":
+        raise ValueError(
+            "External batch paths require GEMINI_ALLOW_EXTERNAL_BATCH_PATHS=1 "
+            "in addition to --allow-external-paths"
+        )
+
+def write_output_exclusive(output_path, data):
+    """Create a new output without following a final symlink or overwriting a file.
+
+    The output directory is opened once and pinned by descriptor; the leaf is
+    created relative to that descriptor with O_EXCL and O_NOFOLLOW. Unsupported
+    platforms fail closed rather than silently using an unsafe path open.
+    """
+    import os
+    path = Path(output_path)
+    directory_flag = getattr(os, "O_DIRECTORY", 0)
+    nofollow_flag = getattr(os, "O_NOFOLLOW", 0)
+    if not directory_flag or not nofollow_flag:
+        raise NotImplementedError("Secure exclusive output creation is unavailable on this platform")
+    dir_fd = os.open(str(path.parent), os.O_RDONLY | directory_flag | nofollow_flag)
+    fd = None
+    created = False
+    try:
+        fd = os.open(
+            path.name,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow_flag,
+            0o600,
+            dir_fd=dir_fd,
+        )
+        created = True
+        with os.fdopen(fd, "wb") as stream:
+            fd = None
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        if created:
+            try:
+                os.unlink(path.name, dir_fd=dir_fd)
+            except OSError:
+                pass
+        raise
+    finally:
+        if fd is not None:
+            os.close(fd)
+        os.close(dir_fd)
+
+
+def open_batch_asset(path, root):
+    """Open a validated batch asset beneath a pinned root without following symlinks.
+
+    The returned binary stream owns the final descriptor. Upload code must consume
+    this stream directly; it must not reopen the original path.
+    """
+    import os
+    import stat
+    candidate = Path(os.path.abspath(os.fspath(path)))
+    root_path = Path(root).resolve(strict=True)
+    try:
+        relative = candidate.relative_to(root_path)
+    except ValueError:
+        raise ValueError("Batch asset escapes permitted directory") from None
+    if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+        raise ValueError("Invalid batch asset path")
+
+    directory_flag = getattr(os, "O_DIRECTORY", 0)
+    nofollow_flag = getattr(os, "O_NOFOLLOW", 0)
+    if not directory_flag or not nofollow_flag or not hasattr(os, "supports_dir_fd"):
+        raise NotImplementedError("Descriptor-backed secure input is unavailable on this platform")
+    if os.open not in os.supports_dir_fd:
+        raise NotImplementedError("Descriptor-relative secure input is unavailable on this platform")
+
+    # Walk the canonical root from filesystem root, pinning every directory.
+    current_fd = os.open(os.sep, os.O_RDONLY | directory_flag)
+    file_fd = None
+    try:
+        for component in root_path.parts[1:]:
+            next_fd = os.open(
+                component,
+                os.O_RDONLY | directory_flag | nofollow_flag,
+                dir_fd=current_fd,
+            )
+            os.close(current_fd)
+            current_fd = next_fd
+
+        for component in relative.parts[:-1]:
+            next_fd = os.open(
+                component,
+                os.O_RDONLY | directory_flag | nofollow_flag,
+                dir_fd=current_fd,
+            )
+            os.close(current_fd)
+            current_fd = next_fd
+
+        file_fd = os.open(
+            relative.parts[-1],
+            os.O_RDONLY | nofollow_flag | getattr(os, "O_NONBLOCK", 0),
+            dir_fd=current_fd,
+        )
+        metadata = os.fstat(file_fd)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("Batch asset must be a regular file")
+        stream = os.fdopen(file_fd, "rb")
+        file_fd = None
+        return stream
+    finally:
+        if file_fd is not None:
+            os.close(file_fd)
+        os.close(current_fd)
 
 def validate_batch_job(job, batch_dir):
     """Validate and normalize one batch job, returning a safe copy."""
@@ -93,4 +211,7 @@ def validate_batch_job(job, batch_dir):
     else:
         prompt_digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
         normalized["output"] = str(output_root / f"generated_video_{prompt_digest}.mp4")
+    # Carry the authorized asset root to the upload stage; local batch paths
+    # are reopened only through open_batch_asset(), never by path-based upload.
+    normalized["_asset_root"] = str(asset_root.resolve(strict=True))
     return normalized

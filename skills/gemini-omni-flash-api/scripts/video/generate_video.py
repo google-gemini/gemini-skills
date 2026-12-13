@@ -15,6 +15,8 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
+import shutil
 import urllib.parse
 import uuid
 from google import genai
@@ -27,7 +29,8 @@ if hasattr(sys.stdout, "reconfigure"):
 # Load local upload helper logic inline to prevent dependency issues
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from upload_file import upload_file, wait_for_active
-from batch_security import validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY
+from batch_security import (validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY,
+                            is_file_uri, validate_external_path_override, write_output_exclusive, open_batch_asset)
 
 DEFAULT_MODEL = "gemini-omni-1.2-flash"
 
@@ -103,20 +106,12 @@ def sanitize_error(err):
 
     return err_str
 
-def is_file_uri(uri):
-    """Returns True if the string is a standard Gemini File URI."""
-    if not uri:
-        return False
-    return "files/" in uri and ("generativelanguage.googleapis.com" in uri or uri.startswith("files/"))
-
 def normalize_file_uri(uri):
-    """Normalizes any File API URI/reference to the standard format with query parameters stripped."""
-    if not uri:
-        return None
-    match = re.search(r'files/([a-zA-Z0-9]+)', uri)
-    if match:
-        file_id = match.group(1)
-        return f"https://generativelanguage.googleapis.com/files/{file_id}"
+    """Normalize only a strictly validated Gemini Files API URI."""
+    if not is_file_uri(uri):
+        raise ValueError("Invalid Gemini Files API URI")
+    if uri.startswith("files/"):
+        return f"https://generativelanguage.googleapis.com/{uri}"
     return strip_query_params(uri)
 
 def slugify(text):
@@ -183,7 +178,7 @@ def argparse_resolution_type(value):
     except ValueError as e:
         raise argparse.ArgumentTypeError(str(e))
 
-def resolve_or_upload_asset(asset_path, mime_type, strip_audio=False):
+def resolve_or_upload_asset(asset_path, mime_type, strip_audio=False, asset_root=None):
     """
     If asset_path is a File API URI, returns it directly (normalized).
     If it is a local file path, uploads it and returns its File API URI (normalized).
@@ -204,58 +199,73 @@ def resolve_or_upload_asset(asset_path, mime_type, strip_audio=False):
         print(f"Using existing File URI: {strip_query_params(normalized)}")
         return normalized, mime_type
 
-    if os.path.exists(asset_path):
-        upload_path = asset_path
-        temp_stripped_path = None
-
-        try:
+    if asset_root is not None:
+        # Batch assets are opened relative to a pinned directory descriptor. The
+        # same open file object is passed to the SDK; the original path is never
+        # reopened after validation.
+        with open_batch_asset(asset_path, asset_root) as asset_stream:
             if strip_audio:
-                print(f"Detected local asset path '{asset_path}'. Stripping audio before upload...")
-                
-                # Check if ffmpeg is available
+                # ffmpeg is path-oriented, so stage bytes from the already-open
+                # descriptor into a private temporary directory first.
                 try:
                     subprocess.run(["ffmpeg", "-version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
                 except (subprocess.SubprocessError, FileNotFoundError):
-                    raise RuntimeError(
-                        "Error: ffmpeg is not installed or not found in system PATH. "
-                        "ffmpeg is required to strip audio from local videos when --strip-audio is specified."
+                    raise RuntimeError("ffmpeg is required to strip audio from local videos.")
+                suffix = os.path.splitext(os.path.basename(asset_path))[1] or ".mp4"
+                with tempfile.TemporaryDirectory(prefix="gemini-secure-upload-") as stage_dir:
+                    staged_input = os.path.join(stage_dir, "source" + suffix)
+                    staged_output = os.path.join(stage_dir, "stripped" + suffix)
+                    with open(staged_input, "xb") as staged:
+                        shutil.copyfileobj(asset_stream, staged)
+                        staged.flush()
+                        os.fsync(staged.fileno())
+                    proc = subprocess.run(
+                        ["ffmpeg", "-y", "-i", staged_input, "-c:v", "copy", "-an", staged_output],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                     )
+                    if proc.returncode != 0:
+                        err_msg = sanitize_error(proc.stderr.strip()) if proc.stderr else "Unknown ffmpeg error"
+                        raise RuntimeError(f"ffmpeg failed to strip audio: {err_msg}")
+                    file_meta = upload_file(staged_output)
+            else:
+                file_meta = upload_file(asset_stream, display_name=os.path.basename(asset_path))
+        file_meta = wait_for_active(file_meta.get("name"))
+        normalized = normalize_file_uri(file_meta.get("uri"))
+        returned_mime = file_meta.get("mimeType") or file_meta.get("mime_type")
+        return normalized, returned_mime
 
+    if os.path.exists(asset_path):
+        upload_path = asset_path
+        temp_stripped_path = None
+        try:
+            if strip_audio:
+                print(f"Detected local asset path '{asset_path}'. Stripping audio before upload...")
+                try:
+                    subprocess.run(["ffmpeg", "-version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+                except (subprocess.SubprocessError, FileNotFoundError):
+                    raise RuntimeError("ffmpeg is required to strip audio from local videos.")
                 os.makedirs("media", exist_ok=True)
                 base_name = os.path.basename(asset_path)
                 name, ext = os.path.splitext(base_name)
                 temp_stripped_path = os.path.join("media", f"temp_stripped_{name}_{uuid.uuid4().hex}{ext}")
-
-                # Fast stream-copy audio stripping
                 cmd = ["ffmpeg", "-y", "-i", asset_path, "-c:v", "copy", "-an", temp_stripped_path]
                 proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 if proc.returncode != 0:
                     err_msg = sanitize_error(proc.stderr.strip()) if proc.stderr else "Unknown ffmpeg error"
                     raise RuntimeError(f"ffmpeg failed to strip audio from '{asset_path}': {err_msg}")
-
-                print(f"Successfully stripped audio. Temporary video file created at: {temp_stripped_path}")
                 upload_path = temp_stripped_path
-
-            print(f"Uploading asset '{upload_path}'...")
             file_meta = upload_file(upload_path)
-            file_name = file_meta.get("name")
-            # Wait for file to become active
-            file_meta = wait_for_active(file_name)
+            file_meta = wait_for_active(file_meta.get("name"))
             normalized = normalize_file_uri(file_meta.get("uri"))
-
-            # Handle both mimeType and mime_type key formats returned from upload_file
             returned_mime = file_meta.get("mimeType") or file_meta.get("mime_type")
             return normalized, returned_mime
         finally:
-            # Clean up temporary stripped file if we created one, guaranteed in finally block
             if temp_stripped_path and os.path.exists(temp_stripped_path):
                 try:
                     os.remove(temp_stripped_path)
-                    print(f"Cleaned up temporary video file: {temp_stripped_path}")
-                except Exception as e:
-                    print(f"Warning: Failed to remove temporary file {temp_stripped_path}: {sanitize_error(e)}", file=sys.stderr)
-    else:
-        raise FileNotFoundError(f"Asset path '{asset_path}' is neither a valid File API URI nor a local file path.")
+                except OSError:
+                    pass
+    raise FileNotFoundError(f"Asset path '{asset_path}' is neither a valid File API URI nor a local file path.")
 
 def download_video_file(file_or_uri, output_path, client=None):
     """Downloads generated video file using the official google-genai SDK files.download method."""
@@ -277,8 +287,7 @@ def download_video_file(file_or_uri, output_path, client=None):
         if parent_dir:
             os.makedirs(parent_dir, exist_ok=True)
 
-        with open(output_path, "wb") as f:
-            f.write(video_bytes)
+        write_output_exclusive(output_path, video_bytes)
         print(f"Video successfully saved to: {output_path}")
     except Exception as e:
         raise RuntimeError(f"Error downloading video file via SDK: {sanitize_error(e)}")
@@ -300,7 +309,8 @@ def generate_video(
     output_path="output.mp4",
     strip_audio=False,
     previous_interaction_id=None,
-    timeout=600
+    timeout=600,
+    asset_root=None
 ):
     """Creates an interaction with the video model and downloads the resulting video using the official google-genai SDK."""
     if not get_api_key():
@@ -343,7 +353,7 @@ def generate_video(
     f1_uri = None
     f1_mime = None
     if first_frame:
-        f1_uri, f1_mime = resolve_or_upload_asset(first_frame, "image/png")
+        f1_uri, f1_mime = resolve_or_upload_asset(first_frame, "image/png", asset_root=asset_root)
         input_parts.append({
             "type": "image",
             "uri": f1_uri,
@@ -360,7 +370,7 @@ def generate_video(
                 "mime_type": f1_mime
             })
         else:
-            f2_uri, f2_mime = resolve_or_upload_asset(last_frame, "image/png")
+            f2_uri, f2_mime = resolve_or_upload_asset(last_frame, "image/png", asset_root=asset_root)
             input_parts.append({
                 "type": "image",
                 "uri": f2_uri,
@@ -369,7 +379,7 @@ def generate_video(
 
     # 3. Resolve and add general reference image inputs (<IMAGE_REF_0>, ...)
     for img in ref_images:
-        img_uri, img_mime = resolve_or_upload_asset(img, "image/png")
+        img_uri, img_mime = resolve_or_upload_asset(img, "image/png", asset_root=asset_root)
         input_parts.append({
             "type": "image",
             "uri": img_uri,
@@ -378,7 +388,7 @@ def generate_video(
 
     # 4. Resolve and add source video for extension or editing
     if extend_video:
-        ext_uri, ext_mime = resolve_or_upload_asset(extend_video, "video/mp4", strip_audio=strip_audio)
+        ext_uri, ext_mime = resolve_or_upload_asset(extend_video, "video/mp4", strip_audio=strip_audio, asset_root=asset_root)
         input_parts.append({
             "type": "video",
             "uri": ext_uri,
@@ -388,14 +398,14 @@ def generate_video(
     if video_path:
         if isinstance(video_path, list):
             for path in video_path:
-                vid_uri, vid_mime = resolve_or_upload_asset(path, "video/mp4", strip_audio=strip_audio)
+                vid_uri, vid_mime = resolve_or_upload_asset(path, "video/mp4", strip_audio=strip_audio, asset_root=asset_root)
                 input_parts.append({
                     "type": "video",
                     "uri": vid_uri,
                     "mime_type": vid_mime
                 })
         else:
-            vid_uri, vid_mime = resolve_or_upload_asset(video_path, "video/mp4", strip_audio=strip_audio)
+            vid_uri, vid_mime = resolve_or_upload_asset(video_path, "video/mp4", strip_audio=strip_audio, asset_root=asset_root)
             input_parts.append({
                 "type": "video",
                 "uri": vid_uri,
@@ -404,7 +414,7 @@ def generate_video(
 
     # 5. Resolve and add reference videos (<VIDEO_REF_0>, <VIDEO_REF_1>, ...)
     for ref_vid in ref_videos:
-        rv_uri, rv_mime = resolve_or_upload_asset(ref_vid, "video/mp4", strip_audio=strip_audio)
+        rv_uri, rv_mime = resolve_or_upload_asset(ref_vid, "video/mp4", strip_audio=strip_audio, asset_root=asset_root)
         input_parts.append({
             "type": "video",
             "uri": rv_uri,
@@ -489,7 +499,7 @@ def generate_video(
     except Exception as e:
         raise RuntimeError(f"Error generating video via SDK: {sanitize_error(e)}")
 
-    print(f"Generation complete for '{prompt}'! Processing response...")
+    print("Generation complete. Processing response...")
     
     interaction_id = interaction.id
     if interaction_id:
@@ -497,7 +507,7 @@ def generate_video(
     
     output_video = interaction.output_video
     if not output_video or not output_video.uri:
-        err_msg = f"No video content found in response for '{prompt}'."
+        err_msg = "No video content found in response."
         if video_path or extend_video or ref_videos:
             err_msg += (
                 "\nWARNING: IMPORTANT REGIONAL RESTRICTION: Uploading videos to use for video edits, extensions, or references is "
@@ -506,7 +516,7 @@ def generate_video(
         raise RuntimeError(err_msg)
 
     video_uri = output_video.uri
-    print(f"Generated video URI for '{prompt}': {strip_query_params(video_uri)}")
+    print(f"Generated video URI: {strip_query_params(video_uri)}")
     
     # Download the final video using the official google-genai SDK
     download_video_file(output_video or video_uri, output_path, client=client)
@@ -561,7 +571,8 @@ def run_job(job):
             output_path=output_path,
             strip_audio=strip_audio,
             previous_interaction_id=previous_interaction_id,
-            timeout=timeout
+            timeout=timeout,
+            asset_root=job.get("_asset_root")
         )
         return {"job": job, "status": "SUCCESS", "output_path": output_path}
     except Exception as e:
@@ -624,9 +635,17 @@ def main():
                 raise ValueError("Batch JSON must contain an array of job objects.")
             if len(jobs) > MAX_BATCH_JOBS:
                 raise ValueError(f"Batch contains {len(jobs)} jobs; maximum is {MAX_BATCH_JOBS}.")
+            validate_external_path_override(args.allow_external_paths)
             if not args.allow_external_paths:
                 batch_dir = os.path.dirname(os.path.abspath(args.batch))
                 jobs = [validate_batch_job(job, batch_dir) for job in jobs]
+            else:
+                print("WARNING: operator explicitly enabled external batch paths; manifest paths are not sandboxed.", file=sys.stderr)
+                # External-path mode bypasses the assets/ sandbox, but local files
+                # still use descriptor-relative, no-symlink opening before upload.
+                for job in jobs:
+                    if isinstance(job, dict):
+                        job["_asset_root"] = os.path.abspath(os.sep)
             output_paths = [job.get("output") for job in jobs if job.get("output")]
             if len(output_paths) != len(set(output_paths)):
                 raise ValueError("Batch jobs must not write to the same output path.")
