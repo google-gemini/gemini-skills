@@ -1,5 +1,6 @@
 """Security validation for untrusted Gemini Omni Flash batch manifests."""
 from pathlib import Path
+import hashlib
 from urllib.parse import urlparse
 import re
 
@@ -68,8 +69,10 @@ def validate_batch_job(job, batch_dir):
     batch_root = Path(batch_dir).resolve(strict=True)
     asset_root = batch_root / "assets"
     output_root = batch_root / "outputs"
-    if not asset_root.is_dir():
-        raise ValueError("Batch assets directory does not exist")
+    if asset_root.is_symlink() or not asset_root.is_dir():
+        raise ValueError("Batch assets directory must exist and must not be a symlink")
+    if output_root.is_symlink():
+        raise ValueError("Batch outputs directory must not be a symlink")
     output_root.mkdir(parents=True, exist_ok=True)
 
     for field in ASSET_FIELDS:
@@ -88,5 +91,6 @@ def validate_batch_job(job, batch_dir):
     if output:
         normalized["output"] = safe_batch_path(output, output_root, must_exist=False)
     else:
-        normalized["output"] = str(output_root / "generated_video.mp4")
+        prompt_digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
+        normalized["output"] = str(output_root / f"generated_video_{prompt_digest}.mp4")
     return normalized
