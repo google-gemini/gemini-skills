@@ -1,0 +1,33 @@
+name: UCS CI
+on:
+  pull_request:
+    paths: ['projects/universal-coding-system/**']
+  push:
+    branches: [main, 'feat/ucs-v0.2.0']
+    paths: ['projects/universal-coding-system/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ucs-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22', '24']
+    defaults:
+      run:
+        working-directory: projects/universal-coding-system
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm run lint
+      - run: npm test
+      - run: npm run validate
