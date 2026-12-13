@@ -461,7 +461,7 @@ def generate_video(
 
     res_display = video_config.get("resolution", "default (720p)")
     print(f"\nSending generation request using official google-genai SDK and model '{model}'...")
-    print(f"Prompt: '{prompt_text}' | Aspect Ratio: {video_config.get('aspect_ratio', 'inherited')} | Resolution: {res_display} | Duration: {duration or 'default'}")
+    print(f"Prompt: [REDACTED] | Aspect Ratio: {video_config.get('aspect_ratio', 'inherited')} | Resolution: {res_display} | Duration: {duration or 'default'}")
     if res_display == "4k":
         print("Note: 4K video generation selected. Processing high-resolution video may take longer to complete.")
     if task:
@@ -522,7 +522,7 @@ def run_job(job):
     last_frame = job.get("last_frame")
     if last_frame and not first_frame:
         err = "last_frame must be used with first_frame (the model requires a starting frame when specifying a final frame)."
-        print(f"[Parallel] Failed: '{prompt}' - Error: {err}", file=sys.stderr)
+        print(f"[Parallel] Failed job - Error: {err}", file=sys.stderr)
         return {"job": job, "status": "FAILED", "error": err}
 
     aspect_ratio = job.get("aspect_ratio", "16:9")
@@ -542,7 +542,7 @@ def run_job(job):
     if not output_path:
         output_path = f"media/output_{slugify(prompt)}.mp4"
 
-    print(f"[Parallel] Dispatching: '{prompt}' (Output: {output_path})")
+    print(f"[Parallel] Dispatching job (Output: {output_path})")
     
     try:
         generate_video(
@@ -566,7 +566,7 @@ def run_job(job):
         return {"job": job, "status": "SUCCESS", "output_path": output_path}
     except Exception as e:
         cleaned_err = sanitize_error(e)
-        print(f"[Parallel] Failed: '{prompt}' - Error: {cleaned_err}", file=sys.stderr)
+        print(f"[Parallel] Failed job - Error: {cleaned_err}", file=sys.stderr)
         return {"job": job, "status": "FAILED", "error": cleaned_err}
 
 class SanitizedArgumentParser(argparse.ArgumentParser):
@@ -718,11 +718,10 @@ def main():
     print(f"Total: {len(results)} | Success: {success_count} | Failed: {failed_count} | Skipped: {skipped_count}\n")
     for r in results:
         status_str = r["status"]
-        prompt = r["job"].get("prompt")
         if r["status"] == "SUCCESS":
-            print(f"  [{status_str}] '{prompt}' -> {r['output_path']}")
+            print(f"  [{status_str}] -> {r['output_path']}")
         else:
-            print(f"  [{status_str}] '{prompt}' -> Error: {r.get('error')}")
+            print(f"  [{status_str}] -> Error: {r.get('error')}")
     print("="*50)
 
     if failed_count > 0:
