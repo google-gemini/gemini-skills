@@ -5,7 +5,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1] / "scripts" / "video"
 sys.path.insert(0, str(SCRIPT_DIR))
-from batch_security import safe_batch_path, validate_batch_job, MAX_BATCH_JOBS, MAX_CONCURRENCY
+from batch_security import safe_batch_path, validate_batch_job, is_file_uri, MAX_BATCH_JOBS, MAX_CONCURRENCY
 
 class BatchSecurityTests(unittest.TestCase):
     def setUp(self):
@@ -65,6 +65,33 @@ class BatchSecurityTests(unittest.TestCase):
         (batch / "outputs").mkdir()
         with self.assertRaises(ValueError):
             validate_batch_job({"prompt": "x", "output": "../../victim"}, batch)
+
+    def test_reject_malformed_file_uri(self):
+        self.assertFalse(is_file_uri("files/../../etc/passwd"))
+        self.assertFalse(is_file_uri("https://evil.example/files/abc"))
+        self.assertTrue(is_file_uri("files/abc123"))
+
+    def test_reject_symlinked_assets_root(self):
+        batch = self.root / "batch"
+        batch.mkdir()
+        external = self.root / "external"
+        external.mkdir()
+        (external / "secret.mp4").write_bytes(b"x")
+        try:
+            (batch / "assets").symlink_to(external, target_is_directory=True)
+        except OSError:
+            self.skipTest("Symlinks unavailable")
+        (batch / "outputs").mkdir()
+        with self.assertRaises(ValueError):
+            validate_batch_job({"prompt": "test", "video": "secret.mp4"}, batch)
+
+    def test_default_output_paths_are_distinct(self):
+        batch = self.root / "batch"
+        (batch / "assets").mkdir(parents=True)
+        (batch / "outputs").mkdir()
+        one = validate_batch_job({"prompt": "one"}, batch)
+        two = validate_batch_job({"prompt": "two"}, batch)
+        self.assertNotEqual(one["output"], two["output"])
 
     def test_limits_are_bounded(self):
         self.assertEqual(MAX_BATCH_JOBS, 100)
