@@ -116,14 +116,21 @@ test('sync conflict is fail-closed and creates no Git objects or refs', async ()
 test('rollback creates a new revert commit and never force-pushes', async () => {
   const { client, branches, calls } = fakeClient();
   branches.target = sha(41);
+  client.createCommit = async (_repo, _message, tree, parent) => {
+    calls.push(['rollbackCommit', tree, parent]);
+    return { sha: sha(42) };
+  };
   const result = await rollbackGitHubSync({
     client, repo: 'owner/repo',
     receipt: { commitSha: sha(41), previousTreeSha: sha(13), targetHeadSha: sha(3), targetBranch: 'target' }
   });
   assert.equal(result.status, 'rolled-back');
-  assert.equal(branches.target, sha(41)); // fake createCommit returns current SHA; ref update still uses CAS
+  assert.equal(result.rollbackCommitSha, sha(42));
+  assert.equal(branches.target, sha(42));
   const update = calls.find(call => call[0] === 'updateRef');
   assert.equal(update[3], sha(41));
+  assert.equal(update[2], sha(42));
+  assert.ok(!calls.some(call => call[0] === 'forcePush'));
 });
 
 test('rollback refuses if the branch moved after synchronization', async () => {
@@ -151,4 +158,32 @@ test('REST client requires a token and sends authenticated versioned requests', 
   await client.getRef('owner/repo', 'main');
   assert.match(captured.init.headers.Authorization, /^Bearer /);
   assert.equal(captured.init.headers['X-GitHub-Api-Version'], '2022-11-28');
+});
+
+test('protected rollback creates a draft PR and leaves protected branch untouched', async () => {
+  const { client, branches, calls } = fakeClient({ protectedTarget: true });
+  branches.target = sha(41);
+  client.createCommit = async () => ({ sha: sha(42) });
+  const result = await rollbackGitHubSync({
+    client, repo: 'owner/repo', rollbackBranch: 'ucs-rollback/test',
+    receipt: { commitSha: sha(41), previousTreeSha: sha(13), targetHeadSha: sha(3), targetBranch: 'target' }
+  });
+  assert.equal(result.status, 'rollback-pull-request-created');
+  assert.equal(branches.target, sha(41));
+  assert.ok(calls.some(call => call[0] === 'pr' && call[2] === 'ucs-rollback/test'));
+});
+
+test('REST client rejects truncated trees and unreadable rulesets fail closed', async () => {
+  const token = 'ghp_' + 'x'.repeat(40);
+  const truncatedClient = createGitHubRestClient({
+    token, fetchImpl: async () => ({ status: 200, text: async () => JSON.stringify({ truncated: true, tree: [] }) })
+  });
+  await assert.rejects(truncatedClient.getTree('owner/repo', sha(1)), /truncated/);
+  const forbiddenClient = createGitHubRestClient({
+    token, fetchImpl: async (url) => ({
+      status: url.includes('/protection') || url.includes('/rulesets') ? 403 : 200,
+      text: async () => JSON.stringify({ message: 'Resource not accessible by integration' })
+    })
+  });
+  assert.deepEqual(await forbiddenClient.getRulesets('owner/repo'), [{ unknown: true }]);
 });
