@@ -211,4 +211,7 @@ def validate_batch_job(job, batch_dir):
     else:
         prompt_digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
         normalized["output"] = str(output_root / f"generated_video_{prompt_digest}.mp4")
+    # Carry the authorized asset root to the upload stage; local batch paths
+    # are reopened only through open_batch_asset(), never by path-based upload.
+    normalized["_asset_root"] = str(asset_root.resolve(strict=True))
     return normalized
