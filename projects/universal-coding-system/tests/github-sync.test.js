@@ -45,7 +45,7 @@ function fakeClient({ protectedTarget = false } = {}) {
     calls,
     async getRef(_repo, branch) { return { object: { sha: branches[branch] } }; },
     async getCommit(_repo, id) { return commits[id]; },
-    async getTree(_repo, id) { return { truncated: false, tree: trees[id] ?? [] }; },
+    async getTree(_repo, id) { return { truncated: false, tree: trees[id]?.tree ?? [] }; },
     async compareCommits(_repo, base, head) { return { status: 'ahead', base_commit: { sha: base }, merge_base_commit: { sha: base }, head_commit: { sha: head }, total_commits: 1, commits: [{ sha: head, commit: { message: 'test history item', author: { date: '2026-12-13T00:00:00Z' } } }] }; },
     async getBranchProtection() { return protectedTarget ? { required_status_checks: {} } : null; },
     async getRulesets() { return []; },
