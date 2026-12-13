@@ -5,7 +5,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1] / "scripts" / "video"
 sys.path.insert(0, str(SCRIPT_DIR))
-from batch_security import safe_batch_path, validate_batch_job, is_file_uri, MAX_BATCH_JOBS, MAX_CONCURRENCY
+from batch_security import (safe_batch_path, validate_batch_job, is_file_uri, MAX_BATCH_JOBS, MAX_CONCURRENCY,\n                            validate_external_path_override, write_output_exclusive)
 
 class BatchSecurityTests(unittest.TestCase):
     def setUp(self):
@@ -92,6 +92,45 @@ class BatchSecurityTests(unittest.TestCase):
         one = validate_batch_job({"prompt": "one"}, batch)
         two = validate_batch_job({"prompt": "two"}, batch)
         self.assertNotEqual(one["output"], two["output"])
+
+    def test_reject_spoofed_gemini_file_host(self):
+        self.assertFalse(is_file_uri("https://generativelanguage.googleapis.com.attacker.test/files/abc"))
+        self.assertFalse(is_file_uri("https://attacker.test/generativelanguage.googleapis.com/files/abc"))
+        self.assertFalse(is_file_uri("http://generativelanguage.googleapis.com/files/abc"))
+        self.assertTrue(is_file_uri("https://generativelanguage.googleapis.com/files/abc_123"))
+
+    def test_external_paths_require_separate_operator_opt_in(self):
+        with self.assertRaises(ValueError):
+            validate_external_path_override(True, {})
+        validate_external_path_override(True, {"GEMINI_ALLOW_EXTERNAL_BATCH_PATHS": "1"})
+        validate_external_path_override(False, {})
+
+    def test_output_creation_is_exclusive_and_private(self):
+        output = self.outputs / "new.mp4"
+        write_output_exclusive(output, b"safe")
+        self.assertEqual(output.read_bytes(), b"safe")
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(FileExistsError):
+            write_output_exclusive(output, b"overwrite")
+        self.assertEqual(output.read_bytes(), b"safe")
+
+    def test_output_creation_rejects_symlink_target(self):
+        target = self.root / "outside.mp4"
+        target.write_bytes(b"keep")
+        link = self.outputs / "linked.mp4"
+        try:
+            link.symlink_to(target)
+        except OSError:
+            self.skipTest("Symlinks unavailable")
+        with self.assertRaises(FileExistsError):
+            write_output_exclusive(link, b"overwrite")
+        self.assertEqual(target.read_bytes(), b"keep")
+
+    def test_prompt_is_not_interpolated_into_generation_logs_or_errors(self):
+        source = (SCRIPT_DIR / "generate_video.py").read_text(encoding="utf-8")
+        self.assertNotIn("Generation complete for '{prompt}'", source)
+        self.assertNotIn("No video content found in response for '{prompt}'", source)
+        self.assertNotIn("Generated video URI for '{prompt}'", source)
 
     def test_limits_are_bounded(self):
         self.assertEqual(MAX_BATCH_JOBS, 100)
