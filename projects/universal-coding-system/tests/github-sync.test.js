@@ -192,3 +192,18 @@ test('REST client rejects truncated trees and unreadable rulesets fail closed', 
   });
   assert.deepEqual(await forbiddenClient.getRulesets('owner/repo'), [{ unknown: true }]);
 });
+
+test('ruleset glob patterns protect matching destination branches', async () => {
+  const { client, branches, calls } = fakeClient();
+  branches['release/target'] = branches.target;
+  client.getRulesets = async () => [{
+    conditions: { ref_name: { include: ['refs/heads/release/*'], exclude: ['refs/heads/release/preview'] } }
+  }];
+  const result = await syncGitHubRepository({
+    client, repo: 'owner/repo', sourceBranch: 'source', destinationBranch: 'release/target',
+    syncBranch: 'ucs-sync/ruleset', baseSnapshot: snapshot(1, 11, [])
+  });
+  assert.equal(result.status, 'pull-request-created');
+  assert.equal(branches['release/target'], sha(3));
+  assert.ok(calls.some(call => call[0] === 'pr'));
+});
