@@ -5,7 +5,8 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1] / "scripts" / "video"
 sys.path.insert(0, str(SCRIPT_DIR))
-from batch_security import (safe_batch_path, validate_batch_job, is_file_uri, MAX_BATCH_JOBS, MAX_CONCURRENCY,\n                            validate_external_path_override, write_output_exclusive)
+from batch_security import (safe_batch_path, validate_batch_job, is_file_uri, MAX_BATCH_JOBS, MAX_CONCURRENCY,
+                            validate_external_path_override, write_output_exclusive)
 
 class BatchSecurityTests(unittest.TestCase):
     def setUp(self):
