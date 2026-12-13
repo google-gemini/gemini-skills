@@ -2,7 +2,7 @@
 
 UCS is a secure, adapter-oriented toolkit for multi-language source discovery, structural validation, heuristic security scanning, and SHA-256 synchronization planning.
 
-> Scope: this release is not a universal compiler, semantic translator, or remote Git writer. It never executes discovered source code and never pushes, merges, deletes, or overwrites remote files.
+> Scope: this release is not a universal compiler or semantic translator. It never executes discovered source code. The opt-in GitHub sync module can create Git commits and update an unprotected branch using non-force updates, or create a draft PR for protected branches; it never merges PRs or force-pushes.
 
 ## Requirements
 - Node.js 20+
@@ -33,10 +33,10 @@ node src/cli.js manifest .
 - Symlinks are skipped. Traversal is bounded.
 - Manifest output contains metadata and hashes, not source contents.
 - Scanner output is heuristic and requires human review; it is not a replacement for dedicated SAST or secret scanning.
-- The local filesystem sync engine is implemented for explicit source-to-destination synchronization. A trusted common base snapshot is mandatory. Divergent concurrent edits block the whole transaction; destination-only edits are preserved. Writes are staged and verified before a directory swap, prior destination versions are retained for explicit rollback, and a per-destination lock prevents concurrent UCS transactions. This is not a distributed atomic transaction and does not perform remote GitHub writes. Review filesystem and crash-recovery limitations in the sync API documentation.
+- The local filesystem sync engine is implemented for explicit source-to-destination synchronization. A trusted common base snapshot is mandatory. Divergent concurrent edits block the whole transaction; destination-only edits are preserved. Writes are staged and verified before a directory swap, prior destination versions are retained for explicit rollback, and a per-destination lock prevents concurrent UCS transactions. This is not a distributed atomic transaction. Review filesystem and crash-recovery limitations in the sync API documentation.
 
 ## GitHub automation
-Repository-level workflows live in `.github/workflows/ucs-*.yml`. They run only when UCS paths change (plus manual/scheduled manifest runs), use read-only permissions for CI, and do not expose secrets to pull-request code.
+Repository-level workflows live in `.github/workflows/ucs-*.yml`. They run only when UCS paths change (plus manual/scheduled manifest runs), use read-only permissions for CI, and do not expose secrets to pull-request code. The opt-in repository sync API is documented in [GITHUB-SYNC.md](./GITHUB-SYNC.md). It requires a trusted common-ancestor snapshot and a least-privilege token supplied at runtime; it does not merge pull requests.
 
 ## License
 MIT for UCS files in this directory. The repository's existing root license and Gemini Skills remain unchanged.
