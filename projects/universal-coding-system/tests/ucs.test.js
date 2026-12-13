@@ -52,6 +52,7 @@ test('manifest detects added, modified and removed paths', async () => {
     await writeFile(path.join(root, 'new.ts'), 'new');
     await rm(path.join(root, 'old.py'));
     const after = await createManifest(root);
-    assert.deepEqual(compareManifests(after, before).map(x => x.status), ['added', 'modified', 'removed']);
+    const statuses = compareManifests(after, before).map(x => x.status).sort();
+    assert.deepEqual(statuses, ['added', 'modified', 'removed']);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
