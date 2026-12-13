@@ -31,7 +31,8 @@ function fakeClient({ protectedTarget = false } = {}) {
   const branches = { source: sha(2), target: sha(3) };
   const commits = {
     [sha(2)]: { tree: { sha: sha(12) } },
-    [sha(3)]: { tree: { sha: sha(13) } }
+    [sha(3)]: { tree: { sha: sha(13) } },
+    [sha(41)]: { tree: { sha: sha(40) }, parents: [{ sha: sha(3) }] }
   };
   const trees = {
     [sha(12)]: { tree: [blob('source.txt', 20)] },
