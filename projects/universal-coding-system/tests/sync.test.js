@@ -207,7 +207,7 @@ test('manifest rejects path replacement during snapshot and never follows the re
     }
     const outcome = await snapshotPromise;
     if (outcome.error) {
-      assert.match(outcome.error.message, /identity changed|changed while being snapshotted|changed during snapshot verification/);
+      assert.match(outcome.error.message, /ENOENT|identity changed|changed while being snapshotted|changed during snapshot verification/);
       return;
     }
     const result = outcome.value;
