@@ -128,6 +128,27 @@ async function readStableManifestFile(root, file, maxFileBytes) {
     }
     const bytes = await handle.readFile();
     const after = await handle.stat();
+
+    // A second descriptor-backed read detects same-inode writes that can race
+    // a single read on filesystems with coarse timestamp resolution.
+    const verifyHandle = await open(file.absolutePath, fsConstants.O_RDONLY | noFollow);
+    let verifyBytes;
+    try {
+      const verifyBefore = await verifyHandle.stat();
+      if (!verifyBefore.isFile() || verifyBefore.dev !== opened.dev || verifyBefore.ino !== opened.ino) {
+        throw new Error(`File identity changed during snapshot verification: ${file.relativePath}`);
+      }
+      verifyBytes = await verifyHandle.readFile();
+      const verifyAfter = await verifyHandle.stat();
+      if (verifyAfter.size !== verifyBefore.size ||
+          verifyAfter.mtimeMs !== verifyBefore.mtimeMs ||
+          verifyAfter.ctimeMs !== verifyBefore.ctimeMs) {
+        throw new Error(`File changed during snapshot verification: ${file.relativePath}`);
+      }
+    } finally {
+      await verifyHandle.close();
+    }
+
     const pathAfter = await lstat(file.absolutePath);
     const resolvedAfter = await realpath(file.absolutePath);
     if (!pathAfter.isFile() || pathAfter.isSymbolicLink() ||
@@ -135,7 +156,8 @@ async function readStableManifestFile(root, file, maxFileBytes) {
         pathAfter.dev !== opened.dev || pathAfter.ino !== opened.ino ||
         after.dev !== opened.dev || after.ino !== opened.ino ||
         after.size !== opened.size || after.mtimeMs !== opened.mtimeMs ||
-        after.ctimeMs !== opened.ctimeMs || bytes.length !== opened.size) {
+        after.ctimeMs !== opened.ctimeMs || bytes.length !== opened.size ||
+        !bytes.equals(verifyBytes)) {
       throw new Error(`File changed while being snapshotted: ${file.relativePath}`);
     }
     if (bytes.length > maxFileBytes) {
