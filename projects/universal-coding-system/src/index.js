@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, open, realpath } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
 import path from 'node:path';
 
 export const LANGUAGES = Object.freeze({
@@ -101,12 +102,85 @@ export function hasBlockingFindings(findings, threshold = 'high') {
   return findings.some(item => (RANK[item.severity] ?? 0) >= (RANK[threshold] ?? RANK.high));
 }
 
+async function readStableManifestFile(root, file, maxFileBytes) {
+  const rootReal = await realpath(root);
+  const before = await lstat(file.absolutePath, { bigint: true });
+  if (!before.isFile() || before.isSymbolicLink()) {
+    throw new Error(`Snapshot target is not a regular file: ${file.relativePath}`);
+  }
+  const resolvedBefore = await realpath(file.absolutePath);
+  if (!resolvedBefore.startsWith(rootReal + path.sep)) {
+    throw new Error(`Snapshot path escaped root: ${file.relativePath}`);
+  }
+  if (before.size > BigInt(maxFileBytes)) {
+    throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
+  }
+
+  const noFollow = fsConstants.O_NOFOLLOW ?? 0;
+  const handle = await open(file.absolutePath, fsConstants.O_RDONLY | noFollow);
+  try {
+    const opened = await handle.stat({ bigint: true });
+    if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
+      throw new Error(`File identity changed during snapshot: ${file.relativePath}`);
+    }
+    if (opened.size > BigInt(maxFileBytes)) {
+      throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
+    }
+    const bytes = await handle.readFile();
+    const after = await handle.stat({ bigint: true });
+
+    // A second descriptor-backed read detects same-inode writes that can race
+    // a single read on filesystems with coarse timestamp resolution.
+    const verifyHandle = await open(file.absolutePath, fsConstants.O_RDONLY | noFollow);
+    let verifyBytes;
+    try {
+      const verifyBefore = await verifyHandle.stat({ bigint: true });
+      if (!verifyBefore.isFile() || verifyBefore.dev !== opened.dev || verifyBefore.ino !== opened.ino) {
+        throw new Error(`File identity changed during snapshot verification: ${file.relativePath}`);
+      }
+      verifyBytes = await verifyHandle.readFile();
+      const verifyAfter = await verifyHandle.stat({ bigint: true });
+      if (verifyAfter.size !== verifyBefore.size ||
+          verifyAfter.mtimeNs !== verifyBefore.mtimeNs ||
+          verifyAfter.ctimeNs !== verifyBefore.ctimeNs) {
+        throw new Error(`File changed during snapshot verification: ${file.relativePath}`);
+      }
+    } finally {
+      await verifyHandle.close();
+    }
+
+    const pathAfter = await lstat(file.absolutePath, { bigint: true });
+    const resolvedAfter = await realpath(file.absolutePath);
+    if (!pathAfter.isFile() || pathAfter.isSymbolicLink() ||
+        resolvedAfter !== resolvedBefore ||
+        pathAfter.dev !== opened.dev || pathAfter.ino !== opened.ino ||
+        pathAfter.size !== opened.size || pathAfter.mtimeNs !== opened.mtimeNs ||
+        pathAfter.ctimeNs !== opened.ctimeNs ||
+        after.dev !== opened.dev || after.ino !== opened.ino ||
+        after.size !== opened.size || after.mtimeNs !== opened.mtimeNs ||
+        after.ctimeNs !== opened.ctimeNs || BigInt(bytes.length) !== opened.size ||
+        !bytes.equals(verifyBytes)) {
+      throw new Error(`File changed while being snapshotted: ${file.relativePath}`);
+    }
+    if (bytes.length > maxFileBytes) {
+      throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
+    }
+    return bytes;
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function createManifest(root, options = {}) {
+  const maxFileBytes = options.maxFileBytes ?? 1048576;
+  if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1) {
+    throw new TypeError('maxFileBytes must be a positive safe integer');
+  }
+  const rootReal = await realpath(root);
   const files = await walkFiles(root, options);
   const entries = [];
   for (const file of files) {
-    if (file.size > (options.maxFileBytes ?? 1048576)) continue;
-    const bytes = await readFile(file.absolutePath);
+    const bytes = await readStableManifestFile(rootReal, file, maxFileBytes);
     entries.push({ path: file.relativePath, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, language: detectLanguage(file.relativePath) });
   }
   entries.sort((a, b) => a.path.localeCompare(b.path));
