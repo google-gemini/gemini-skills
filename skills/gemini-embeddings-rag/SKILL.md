@@ -198,7 +198,7 @@ let operation = await ai.fileSearchStores.uploadToFileSearchStore({
 });
 while (!operation.done) {
   await new Promise((resolve) => setTimeout(resolve, 5_000));
-  operation = await ai.operations.get({ operation });
+  operation = await ai.operations.get({ name: operation.name });
 }
 
 const interaction = await ai.interactions.create({
