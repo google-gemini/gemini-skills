@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm,
+  lstat, mkdir, open, readFile, realpath, rename, rm,
   writeFile
 } from 'node:fs/promises';
 import path from 'node:path';
@@ -265,8 +265,13 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
 
 async function syncDirectoriesUnlocked({
   sourceRoot, destinationRoot, baseSnapshot, statePath,
-  maxFileBytes = DEFAULT_MAX_FILE_BYTES, historyLimit = DEFAULT_HISTORY_LIMIT
+  maxFileBytes = DEFAULT_MAX_FILE_BYTES, historyLimit = DEFAULT_HISTORY_LIMIT,
+  onTransactionPhase
 }) {
+  if (onTransactionPhase !== undefined && typeof onTransactionPhase !== 'function') {
+    throw new TypeError('onTransactionPhase must be a function');
+  }
+  const checkpoint = async phase => { if (onTransactionPhase) await onTransactionPhase(phase); };
   if (!Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1 ||
       !Number.isSafeInteger(historyLimit) || historyLimit < 1 || historyLimit > 100) {
     throw new TypeError('Invalid sync limits');
@@ -300,7 +305,7 @@ async function syncDirectoriesUnlocked({
   }
 
   const parent = path.dirname(roots.destination);
-  const stageRoot = await mkdtemp(path.join(parent, '.ucs-stage-'));
+  const stageRoot = path.join(parent, `.ucs-stage-${randomUUID()}`);
   const historyDir = path.join(parent, `.${path.basename(roots.destination)}.ucs-history`);
   const backupRoot = path.join(historyDir, `v${state.version + 1}-${randomUUID()}`);
   const journalPath = stateFile + '.txn.json';
@@ -309,6 +314,15 @@ async function syncDirectoriesUnlocked({
   let stateCommitted = false;
   const cleanupWarnings = [];
   try {
+    await mkdir(historyDir, { recursive: true, mode: 0o700 });
+    // Write the recovery record before creating or populating the stage directory.
+    // A process crash at any subsequent point leaves enough information to clean up.
+    await atomicWriteJson(journalPath, {
+      schemaVersion: 1, backupRoot, stageRoot, phase: 'staging',
+      createdAt: new Date().toISOString()
+    });
+    await checkpoint('journal-prepared');
+    await mkdir(stageRoot, { mode: 0o700 });
     await copyTree(roots.destination, stageRoot, maxFileBytes);
     const sourceEntries = toMap(sourceSnapshot);
     for (const operation of plan.operations) {
@@ -333,17 +347,19 @@ async function syncDirectoriesUnlocked({
     const expected = { schemaVersion: 1, algorithm: 'sha256', entries: [...expectedEntries.values()].sort((a, b) => a.path.localeCompare(b.path)) };
     const stagedManifest = await createManifest(stageRoot, { maxFileBytes });
     if (!sameManifest(expected, stagedManifest)) throw new Error('Staging verification failed; destination was not changed');
-
-    await mkdir(historyDir, { recursive: true, mode: 0o700 });
-    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, createdAt: new Date().toISOString() });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-verified' });
+    await checkpoint('staging-ready');
     await rename(roots.destination, backupRoot);
     destinationMoved = true;
     await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'destination-backed-up' });
+    await checkpoint('destination-backed-up');
     await rename(stageRoot, roots.destination);
     stageInstalled = true;
     await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed' });
+    await checkpoint('stage-installed');
     const verifiedManifest = await createManifest(roots.destination, { maxFileBytes });
     if (!sameManifest(expected, verifiedManifest)) throw new Error('Post-sync verification failed');
+    await checkpoint('destination-verified');
 
     const nextVersion = state.version + 1;
     state.history.push({
@@ -358,6 +374,7 @@ async function syncDirectoriesUnlocked({
     state.updatedAt = new Date().toISOString();
     await atomicWriteJson(stateFile, state);
     stateCommitted = true;
+    await checkpoint('state-committed');
 
     // State persistence is the commit point. Cleanup failures must never roll back
     // a destination whose new version is already durably recorded.
@@ -367,6 +384,7 @@ async function syncDirectoriesUnlocked({
     }
     try { await rm(journalPath, { force: true }); }
     catch (cleanupError) { cleanupWarnings.push({ path: journalPath, message: cleanupError.message }); }
+    await checkpoint('journal-cleaned');
     return {
       status: 'synchronized', version: state.version, ...plan,
       applied: true, verified: true, cleanupWarnings
