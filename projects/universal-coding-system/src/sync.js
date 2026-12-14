@@ -205,16 +205,26 @@ function resolveStatePath(destinationRoot, requested) {
 async function assertRoots(sourceRoot, destinationRoot) {
   const sourceInput = path.resolve(sourceRoot);
   const destinationInput = path.resolve(destinationRoot);
-  const [sourceInputStat, destinationInputStat] = await Promise.all([lstat(sourceInput), lstat(destinationInput)]);
-  if (sourceInputStat.isSymbolicLink() || destinationInputStat.isSymbolicLink()) throw new Error('Sync roots must not be symlinks');
+  const sourceInputStat = await lstat(sourceInput);
+  let destinationInputStat = null;
+  try { destinationInputStat = await lstat(destinationInput); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (sourceInputStat.isSymbolicLink() || destinationInputStat?.isSymbolicLink()) {
+    throw new Error('Sync roots must not be symlinks');
+  }
   const source = await realpath(sourceInput);
-  const destination = await realpath(destinationInput);
+  const destinationParent = await realpath(path.dirname(destinationInput));
+  const destination = destinationInputStat
+    ? await realpath(destinationInput)
+    : path.join(destinationParent, path.basename(destinationInput));
   if (source === destination || source.startsWith(destination + path.sep) || destination.startsWith(source + path.sep)) {
     throw new Error('Source and destination roots must be distinct and non-overlapping');
   }
-  const [sourceStat, destinationStat] = await Promise.all([lstat(source), lstat(destination)]);
-  if (!sourceStat.isDirectory() || !destinationStat.isDirectory()) throw new Error('Sync roots must be directories');
-  return { source, destination };
+  const sourceStat = await lstat(source);
+  if (!sourceStat.isDirectory() || (destinationInputStat && !destinationInputStat.isDirectory())) {
+    throw new Error('Sync roots must be directories');
+  }
+  return { source, destination, destinationMissing: !destinationInputStat };
 }
 
 
@@ -295,6 +305,10 @@ async function syncDirectoriesUnlocked({
   const state = await readState(stateFile);
   await recoverInterruptedSync(roots.destination, stateFile, state);
   await cleanupAtomicTemps(stateFile);
+  const recoveredDestination = await lstat(roots.destination);
+  if (!recoveredDestination.isDirectory() || recoveredDestination.isSymbolicLink()) {
+    throw new Error('Destination root was not restored as a regular directory during recovery');
+  }
   if (baseSnapshot && state.baseSnapshot && baseSnapshot.version !== state.version) {
     throw new Error('Explicit baseSnapshot version does not match the persisted synchronization version');
   }
@@ -430,7 +444,7 @@ async function syncDirectoriesUnlocked({
 }
 
 async function withSyncLock(destinationRoot, statePath, operation) {
-  const destination = await realpath(destinationRoot);
+  const destination = path.resolve(destinationRoot);
   const stateFile = resolveStatePath(destination, statePath);
   const lockPath = stateFile + '.lock';
   const token = randomUUID();
