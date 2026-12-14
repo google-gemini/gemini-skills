@@ -391,17 +391,17 @@ async with client.aio.live.connect(model="gemini-transcribe-live-1", config=conf
     # Hybrid VAD: notify turn end on client-detected silence for zero latency
     await session.send_realtime_input(audio_stream_end=True)
 
-    # Wrap session.receive() in while True: for multi-turn SMART voice editing
-    while True:
-        async for msg in session.receive():
-            sc = msg.server_content
-            if sc and sc.interim_input_transcription:
-                # Show interim spoken instruction separately; do not overwrite document_buffer
-                print("Interim:", sc.interim_input_transcription.text)
-            if sc and sc.input_transcription:
-                # SMART mode returns the full cumulative/updated transcript — replace, don't append
-                document_buffer = sc.input_transcription.text or ""
-                print("Final:", document_buffer)
+    # Single turn; for multi-turn SMART editing, run `while True: async for msg in session.receive(): ...`
+    # inside a concurrent `asyncio.create_task` receiver (see Live Translation above).
+    async for msg in session.receive():
+        sc = msg.server_content
+        if sc and sc.interim_input_transcription:
+            # Show interim spoken instruction separately; do not overwrite document_buffer
+            print("Interim:", sc.interim_input_transcription.text)
+        if sc and sc.input_transcription:
+            # SMART mode returns the full cumulative/updated transcript — replace, don't append
+            document_buffer = sc.input_transcription.text or ""
+            print("Final:", document_buffer)
 ```
 
 ### JavaScript
