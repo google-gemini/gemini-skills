@@ -176,17 +176,17 @@ test('manifest rejects a file whose identity or metadata changes during snapshot
     const target = path.join(f.source, 'racing.bin');
     await writeFile(target, Buffer.alloc(24 * 1024 * 1024, 0x61));
     const { createManifest } = await import('../src/index.js');
-    const snapshotPromise = createManifest(f.source, { maxFileBytes: 32 * 1024 * 1024 });
+    const snapshotPromise = createManifest(f.source, { maxFileBytes: 32 * 1024 * 1024 }).then(value => ({ value }), error => ({ error }));
     // Mutate the same inode while the manifest is reading it. The snapshot must
     // either capture a stable file or fail; it must never accept mixed metadata.
     await new Promise(resolve => setImmediate(resolve));
     await writeFile(target, Buffer.alloc(24 * 1024 * 1024, 0x62));
-    let result;
-    try { result = await snapshotPromise; }
-    catch (error) {
-      assert.match(error.message, /changed while being snapshotted|identity changed/);
+    const outcome = await snapshotPromise;
+    if (outcome.error) {
+      assert.match(outcome.error.message, /changed while being snapshotted|identity changed|changed during snapshot verification/);
       return;
     }
+    const result = outcome.value;
     assert.ok(result.entries.length === 1);
     const oldHash = createHash('sha256').update(Buffer.alloc(24 * 1024 * 1024, 0x61)).digest('hex');
     const newHash = createHash('sha256').update(Buffer.alloc(24 * 1024 * 1024, 0x62)).digest('hex');
