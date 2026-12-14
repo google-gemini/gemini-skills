@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rename, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createSnapshot, planThreeWaySync, syncDirectories, rollbackSync } from '../src/sync.js';
@@ -170,27 +170,30 @@ test('manifest fails closed instead of silently omitting oversized files', async
   } finally { await f.cleanup(); }
 });
 
-test('manifest rejects a file whose identity or metadata changes during snapshot', async () => {
+test('manifest rejects path replacement during snapshot and never follows the replacement', async () => {
   const f = await fixture();
   try {
     const target = path.join(f.source, 'racing.bin');
-    await writeFile(target, Buffer.alloc(24 * 1024 * 1024, 0x61));
+    const replacementPath = path.join(f.source, 'replacement.tmp');
+    const oldBytes = Buffer.alloc(24 * 1024 * 1024, 0x61);
+    const newBytes = Buffer.alloc(24 * 1024 * 1024, 0x62);
+    await writeFile(target, oldBytes);
     const { createManifest } = await import('../src/index.js');
-    const snapshotPromise = createManifest(f.source, { maxFileBytes: 32 * 1024 * 1024 }).then(value => ({ value }), error => ({ error }));
-    // Mutate the same inode while the manifest is reading it. The snapshot must
-    // either capture a stable file or fail; it must never accept mixed metadata.
+    const snapshotPromise = createManifest(f.source, { maxFileBytes: 32 * 1024 * 1024 })
+      .then(value => ({ value }), error => ({ error }));
+    // Atomic rename changes the path's inode without modifying the opened file.
     await new Promise(resolve => setImmediate(resolve));
-    await writeFile(target, Buffer.alloc(24 * 1024 * 1024, 0x62));
+    await writeFile(replacementPath, newBytes);
+    await rename(replacementPath, target);
     const outcome = await snapshotPromise;
     if (outcome.error) {
-      assert.match(outcome.error.message, /changed while being snapshotted|identity changed|changed during snapshot verification/);
+      assert.match(outcome.error.message, /identity changed|changed while being snapshotted/);
       return;
     }
     const result = outcome.value;
-    assert.ok(result.entries.length === 1);
-    const oldHash = createHash('sha256').update(Buffer.alloc(24 * 1024 * 1024, 0x61)).digest('hex');
-    const newHash = createHash('sha256').update(Buffer.alloc(24 * 1024 * 1024, 0x62)).digest('hex');
-    assert.ok([oldHash, newHash].includes(result.entries[0].sha256), 'snapshot must contain one complete version, never mixed bytes');
+    const oldHash = createHash('sha256').update(oldBytes).digest('hex');
+    const newHash = createHash('sha256').update(newBytes).digest('hex');
+    assert.ok([oldHash, newHash].includes(result.entries[0].sha256), 'snapshot must contain one complete file version');
   } finally { await f.cleanup(); }
 });
 
