@@ -193,3 +193,60 @@ test('manifest rejects a file whose identity or metadata changes during snapshot
     assert.ok([oldHash, newHash].includes(result.entries[0].sha256), 'snapshot must contain one complete version, never mixed bytes');
   } finally { await f.cleanup(); }
 });
+
+test('recovery validates a committed transaction against its persisted result manifest', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.source, 'a.txt'), 'stable');
+    await writeFile(path.join(f.destination, 'a.txt'), 'stable');
+    const base = await createSnapshot(f.destination, { version: 1 });
+    const resultManifest = await createSnapshot(f.destination, { version: 1 });
+    const historyDir = path.join(f.parent, '.destination.ucs-history');
+    const backupRoot = path.join(historyDir, 'v1-committed-fixture');
+    const stageRoot = path.join(f.parent, '.ucs-stage-committed-fixture');
+    await mkdir(backupRoot, { recursive: true });
+    await mkdir(stageRoot);
+    const statePath = path.join(f.parent, '.destination.ucs-state.json');
+    await writeFile(statePath, JSON.stringify({
+      schemaVersion: 1, version: 1, baseSnapshot: base,
+      history: [{ version: 1, previousVersion: 0, backupRoot, maxFileBytes: 10 * 1024 * 1024,
+        previousManifest: base, resultManifest }]
+    }));
+    const journalPath = statePath + '.txn.json';
+    await writeFile(journalPath, JSON.stringify({ schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed' }));
+    const result = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination });
+    assert.equal(result.status, 'unchanged');
+    await assert.rejects(readFile(journalPath));
+  } finally { await f.cleanup(); }
+});
+
+test('recovery refuses to clear a committed journal when destination disagrees with state', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.source, 'a.txt'), 'expected');
+    await writeFile(path.join(f.destination, 'a.txt'), 'tampered');
+    const expectedRoot = path.join(f.parent, 'expected');
+    await mkdir(expectedRoot);
+    await writeFile(path.join(expectedRoot, 'a.txt'), 'expected');
+    const base = await createSnapshot(expectedRoot, { version: 1 });
+    const historyDir = path.join(f.parent, '.destination.ucs-history');
+    const backupRoot = path.join(historyDir, 'v1-mismatch-fixture');
+    const stageRoot = path.join(f.parent, '.ucs-stage-mismatch-fixture');
+    await mkdir(backupRoot, { recursive: true });
+    await mkdir(stageRoot);
+    const statePath = path.join(f.parent, '.destination.ucs-state.json');
+    await writeFile(statePath, JSON.stringify({
+      schemaVersion: 1, version: 1, baseSnapshot: base,
+      history: [{ version: 1, previousVersion: 0, backupRoot, maxFileBytes: 10 * 1024 * 1024,
+        previousManifest: base, resultManifest: base }]
+    }));
+    const journalPath = statePath + '.txn.json';
+    await writeFile(journalPath, JSON.stringify({ schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed' }));
+    await assert.rejects(
+      syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination }),
+      /does not match persisted state/
+    );
+    assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'tampered');
+    await readFile(journalPath, 'utf8');
+  } finally { await f.cleanup(); }
+});
