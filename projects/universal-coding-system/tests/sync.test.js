@@ -369,3 +369,37 @@ test('fault injection: process crashes at every durable transaction phase recove
     });
   }
 });
+
+
+test('filesystem security: Windows recovery accepts case-aliased journal parent paths', async (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('Windows path alias behavior is only applicable on Windows');
+    return;
+  }
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.source, 'a.txt'), 'old');
+    await writeFile(path.join(f.destination, 'a.txt'), 'new');
+    const base = await createSnapshot(f.source);
+    const historyDir = path.join(f.parent, '.destination.ucs-history');
+    const backupRoot = path.join(historyDir, 'v1-case-alias');
+    const stageRoot = path.join(f.parent, '.ucs-stage-case-alias');
+    await mkdir(backupRoot, { recursive: true });
+    await mkdir(stageRoot);
+    await writeFile(path.join(backupRoot, 'a.txt'), 'old');
+    const statePath = path.join(f.parent, '.destination.ucs-state.json');
+    const aliasHistory = path.join(path.dirname(f.parent).toUpperCase(), path.basename(f.parent).toUpperCase(), path.basename(historyDir).toUpperCase());
+    const aliasParent = path.join(path.dirname(f.parent).toUpperCase(), path.basename(f.parent).toUpperCase());
+    await writeFile(statePath + '.txn.json', JSON.stringify({
+      schemaVersion: 1,
+      backupRoot: path.join(aliasHistory, path.basename(backupRoot)),
+      stageRoot: path.join(aliasParent, path.basename(stageRoot)),
+      phase: 'destination-backed-up'
+    }));
+    const result = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base });
+    assert.equal(result.status, 'unchanged');
+    assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'old');
+  } finally {
+    await f.cleanup();
+  }
+});
