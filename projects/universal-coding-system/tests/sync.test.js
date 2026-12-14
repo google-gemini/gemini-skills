@@ -253,3 +253,32 @@ test('recovery refuses to clear a committed journal when destination disagrees w
     await readFile(journalPath, 'utf8');
   } finally { await f.cleanup(); }
 });
+
+
+test('filesystem security: manifest never follows file symlinks', async (t) => {
+  const f = await fixture();
+  try {
+    const { symlink } = await import('node:fs/promises');
+    const outside = path.join(f.parent, 'outside-secret.txt');
+    const linked = path.join(f.source, 'linked-secret.txt');
+    await writeFile(outside, 'must-not-enter-snapshot');
+    try {
+      await symlink(outside, linked, 'file');
+    } catch (error) {
+      if (['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP'].includes(error.code)) {
+        t.skip(`symlink creation is unavailable on this runner: ${error.code}`);
+        return;
+      }
+      throw error;
+    }
+    const { createManifest } = await import('../src/index.js');
+    const manifest = await createManifest(f.source);
+    assert.deepEqual(manifest.entries, []);
+  } finally { await f.cleanup(); }
+});
+
+test('filesystem security: synchronization rejects traversal paths in supplied snapshots', () => {
+  const valid = { schemaVersion: 1, algorithm: 'sha256', entries: [] };
+  const unsafe = { ...valid, entries: [{ path: '../outside.txt', sha256: 'a'.repeat(64), bytes: 1 }] };
+  assert.throws(() => planThreeWaySync(valid, unsafe, valid), /Unsafe synchronization path/);
+});
