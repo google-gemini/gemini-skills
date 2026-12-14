@@ -402,6 +402,8 @@ async with client.aio.live.connect(model="gemini-transcribe-live-1", config=conf
             # SMART mode returns the full cumulative/updated transcript — replace, don't append
             document_buffer = sc.input_transcription.text or ""
             print("Final:", document_buffer)
+        if sc and (sc.generation_complete or sc.turn_complete):
+            break
 ```
 
 ### JavaScript
