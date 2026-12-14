@@ -10,7 +10,8 @@
     "validate": "node src/cli.js validate .",
     "security": "node src/cli.js security .",
     "manifest": "node src/cli.js manifest .",
-    "check": "npm run lint && npm test && npm run validate && npm run security"
+    "check": "npm run lint && npm test && npm run validate && npm run security",
+    "test:fault": "node --test --test-name-pattern=\"fault injection\""
   },
   "engines": {
     "node": ">=20.0.0"
