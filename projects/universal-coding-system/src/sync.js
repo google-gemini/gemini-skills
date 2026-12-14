@@ -416,20 +416,58 @@ async function withSyncLock(destinationRoot, statePath, operation) {
   const destination = await realpath(destinationRoot);
   const stateFile = resolveStatePath(destination, statePath);
   const lockPath = stateFile + '.lock';
+  const token = randomUUID();
   let lock;
   try {
     lock = await open(lockPath, 'wx', 0o600);
   } catch (error) {
-    if (error.code === 'EEXIST') throw new Error('Another UCS synchronization transaction is active; lock is held');
-    throw error;
+    if (error.code !== 'EEXIST') throw error;
+    // A hard process exit skips finally and leaves the lock file behind.
+    // Reclaim only a well-formed lock whose owning PID is definitely gone.
+    let observed;
+    let owner;
+    try {
+      observed = await lstat(lockPath);
+      if (observed.isSymbolicLink() || !observed.isFile()) throw new Error('Sync lock is not a regular file');
+      owner = JSON.parse(await readFile(lockPath, 'utf8'));
+    } catch (readError) {
+      throw new Error('Another UCS synchronization transaction is active; lock is held or requires manual inspection', { cause: readError });
+    }
+    if (!Number.isSafeInteger(owner.pid) || owner.pid < 1) {
+      throw new Error('Another UCS synchronization transaction is active; lock owner is invalid');
+    }
+    let ownerAlive = true;
+    try { process.kill(owner.pid, 0); }
+    catch (probeError) {
+      if (probeError.code === 'ESRCH') ownerAlive = false;
+      else if (probeError.code !== 'EPERM') throw probeError;
+    }
+    if (ownerAlive) throw new Error('Another UCS synchronization transaction is active; lock is held');
+    const current = await lstat(lockPath);
+    if (current.isSymbolicLink() || current.dev !== observed.dev || current.ino !== observed.ino ||
+        current.size !== observed.size || current.mtimeMs !== observed.mtimeMs) {
+      throw new Error('Sync lock changed during stale-lock validation; retry synchronization');
+    }
+    await rm(lockPath);
+    try {
+      lock = await open(lockPath, 'wx', 0o600);
+    } catch (retryError) {
+      if (retryError.code === 'EEXIST') throw new Error('Another UCS synchronization transaction acquired the lock');
+      throw retryError;
+    }
   }
   try {
-    await lock.writeFile(JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }));
+    await lock.writeFile(JSON.stringify({ pid: process.pid, token, createdAt: new Date().toISOString() }));
     await lock.sync();
     return await operation();
   } finally {
     await lock.close();
-    await rm(lockPath, { force: true });
+    try {
+      const owner = JSON.parse(await readFile(lockPath, 'utf8'));
+      if (owner.token === token) await rm(lockPath, { force: true });
+    } catch (cleanupError) {
+      if (cleanupError.code !== 'ENOENT') throw cleanupError;
+    }
   }
 }
 
