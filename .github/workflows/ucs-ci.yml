@@ -31,7 +31,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Runtime and filesystem diagnostics
-        run: node -p "JSON.stringify({ platform: process.platform, node: process.version, tmpdir: require('node:os').tmpdir() })"
+        run: >-
+          node -p "JSON.stringify({ platform: process.platform, node: process.version, tmpdir: require('node:os').tmpdir() })"
       - name: Syntax checks
         run: npm run lint
       - name: Regression tests
