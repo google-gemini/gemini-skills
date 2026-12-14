@@ -127,12 +127,13 @@ async function writeStagedFile(stageRoot, relativePath, bytes, mode = 0o600) {
   await writeFile(destination, bytes, { flag: 'wx', mode: mode & 0o777 });
 }
 
-async function copyTree(sourceRoot, stageRoot, maxFileBytes) {
+async function copyTree(sourceRoot, stageRoot, maxFileBytes, onFileCopied) {
   const files = await walkFiles(sourceRoot);
   for (const file of files) {
     if (file.size > maxFileBytes) throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
     const { bytes, mode } = await stableRead(sourceRoot, file.relativePath);
     await writeStagedFile(stageRoot, file.relativePath, bytes, mode);
+    if (onFileCopied) await onFileCopied(file.relativePath);
   }
 }
 
@@ -338,7 +339,7 @@ async function syncDirectoriesUnlocked({
     await checkpoint('journal-prepared');
     await mkdir(stageRoot, { mode: 0o700 });
     await checkpoint('stage-created');
-    await copyTree(roots.destination, stageRoot, maxFileBytes);
+    await copyTree(roots.destination, stageRoot, maxFileBytes, relativePath => checkpoint(`staging-file-copied:${relativePath}`));
     const sourceEntries = toMap(sourceSnapshot);
     for (const operation of plan.operations) {
       const stagedPath = path.join(stageRoot, ...assertSafeRelativePath(operation.path));
@@ -353,6 +354,7 @@ async function syncDirectoriesUnlocked({
         await rm(stagedPath, { force: true });
         await writeStagedFile(stageRoot, operation.path, bytes, mode);
       }
+      await checkpoint(`operation-staged:${operation.path}`);
     }
     const expectedEntries = new Map(destinationSnapshot.entries.map(entry => [entry.path, entry]));
     for (const operation of plan.operations) {
