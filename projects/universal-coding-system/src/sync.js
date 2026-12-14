@@ -429,7 +429,16 @@ async function withSyncLock(destinationRoot, statePath, operation) {
     try {
       observed = await lstat(lockPath);
       if (observed.isSymbolicLink() || !observed.isFile()) throw new Error('Sync lock is not a regular file');
-      owner = JSON.parse(await readFile(lockPath, 'utf8'));
+      const lockReader = await open(lockPath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+      try {
+        const opened = await lockReader.stat();
+        if (!opened.isFile() || opened.dev !== observed.dev || opened.ino !== observed.ino) {
+          throw new Error('Sync lock identity changed during inspection');
+        }
+        owner = JSON.parse(await lockReader.readFile('utf8'));
+      } finally {
+        await lockReader.close();
+      }
     } catch (readError) {
       throw new Error('Another UCS synchronization transaction is active; lock is held or requires manual inspection', { cause: readError });
     }
