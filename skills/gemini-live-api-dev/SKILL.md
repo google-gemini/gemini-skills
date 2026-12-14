@@ -22,7 +22,7 @@ Key capabilities:
 - **Voice Activity Detection (VAD)** — automatic server VAD, client-side Hybrid VAD, and manual Push-to-Talk
 - **Asynchronous function calling** — non-blocking tool execution while audio continues streaming
 - **Full-session client content** — inject and update conversation turns mid-stream
-- **Session management** — context compression, session resumption, GoAway signals, and implicit session prefix caching
+- **Session management** — context compression, session resumption, and GoAway signals
 - **Ephemeral tokens** — secure client-side authentication
 
 > [!NOTE]
@@ -265,11 +265,7 @@ Enable proactive visual responses so the model can speak when relevant visual ch
 Update `system_instruction` and/or `tools` dynamically without reconnecting (wire message: `BidiGenerateContentContextUpdate`):
 - Python: `await session.send_context_update(system_instruction=..., tools=...)` (pass `tools=[]` to clear tools)
 - JS/TS: `session.sendContextUpdate({ systemInstruction: ..., tools: ... })`
-- **Prefix cache caveat**: Updating `system_instruction` or `tools` invalidates the session prefix cache.
-
-### Implicit Session Prefix Caching
-
-Responses report implicit session prefix cache hits via `usage_metadata.cached_content_token_count` and `cache_tokens_details` (explicit context caching is not supported).
+- **Note**: `system_instruction` and `tools` are part of the model preamble, so update them only when needed. To append background context without modifying the preamble or triggering a turn, use `send_client_content` with `turn_complete=False`.
 
 ---
 
@@ -463,7 +459,7 @@ session.sendRealtimeInput({ audioStreamEnd: true }); // Hybrid VAD
 - **Audio+video session** — 2 min without compression
 - **Connection lifetime** — ~10 min (use session resumption)
 - **Context window** — `gemini-4-live`: 128K input (`131,072`) / 64K output (`65,536`) tokens; `gemini-4-live-translate`: 16K input (`16,384`) / 32K output (`32,768`) tokens; `gemini-transcribe-live-1`: 128K input (`131,072`) / 64K output (`65,536`) tokens (up to 10 min continuous streaming; `8,192`-token per-turn output cap in Live `SMART` voice editing)
-- **Unsupported tools & features** — `gemini-4-live` does not support Google Maps, Code Execution, URL Context, `thinking_budget`, `XHIGH`, designed voices, or explicit context caching (`google_search` and custom `function_declarations` are supported). `gemini-4-live-translate` does not support tools, thinking, text input, or Voices API custom voices. `gemini-transcribe-live-1` does not support speaker diarization or word/utterance timestamp offsets (`word_timestamp=true` or `diarization=true` returns `400 INVALID_ARGUMENT`).
+- **Unsupported tools & features** — `gemini-4-live` does not support Google Maps, Code Execution, URL Context, `thinking_budget`, `XHIGH`, designed voices, or context caching (`google_search` and custom `function_declarations` are supported). `gemini-4-live-translate` does not support tools, thinking, text input, or Voices API custom voices. `gemini-transcribe-live-1` does not support speaker diarization or word/utterance timestamp offsets (`word_timestamp=true` or `diarization=true` returns `400 INVALID_ARGUMENT`).
 
 ## Upgrading & Migration
 
