@@ -226,8 +226,14 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
       path.dirname(stage) !== parent || !path.basename(stage).startsWith('.ucs-stage-')) {
     throw new Error('Interrupted sync journal paths failed validation');
   }
-  const committed = state.history.some(item => item.backupRoot === backup);
-  if (!committed) {
+  const committedRecord = state.history.find(item => item.backupRoot === backup);
+  if (committedRecord) {
+    assertSnapshot(committedRecord.resultManifest, 'committed resultManifest');
+    const actual = await createManifest(destinationRoot, { maxFileBytes: committedRecord.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES });
+    if (!sameManifest(committedRecord.resultManifest, actual)) {
+      throw new Error('Committed transaction destination does not match persisted state; manual recovery is required');
+    }
+  } else {
     try {
       await lstat(backup);
       const failed = path.join(parent, `.ucs-recovery-failed-${randomUUID()}`);
@@ -289,6 +295,8 @@ async function syncDirectoriesUnlocked({
   const journalPath = stateFile + '.txn.json';
   let destinationMoved = false;
   let stageInstalled = false;
+  let stateCommitted = false;
+  const cleanupWarnings = [];
   try {
     await copyTree(roots.destination, stageRoot, maxFileBytes);
     const sourceEntries = toMap(sourceSnapshot);
@@ -338,10 +346,25 @@ async function syncDirectoriesUnlocked({
     state.baseSnapshot = { ...sourceSnapshot, version: nextVersion };
     state.updatedAt = new Date().toISOString();
     await atomicWriteJson(stateFile, state);
-    for (const expiredBackup of expiredBackups) await rm(expiredBackup, { recursive: true, force: true });
-    await rm(journalPath, { force: true });
-    return { status: 'synchronized', version: state.version, ...plan, applied: true, verified: true };
+    stateCommitted = true;
+
+    // State persistence is the commit point. Cleanup failures must never roll back
+    // a destination whose new version is already durably recorded.
+    for (const expiredBackup of expiredBackups) {
+      try { await rm(expiredBackup, { recursive: true, force: true }); }
+      catch (cleanupError) { cleanupWarnings.push({ path: expiredBackup, message: cleanupError.message }); }
+    }
+    try { await rm(journalPath, { force: true }); }
+    catch (cleanupError) { cleanupWarnings.push({ path: journalPath, message: cleanupError.message }); }
+    return {
+      status: 'synchronized', version: state.version, ...plan,
+      applied: true, verified: true, cleanupWarnings
+    };
   } catch (error) {
+    if (stateCommitted) {
+      // Defensive guard: no post-commit error may restore the previous directory.
+      throw new Error(`Sync committed as version ${state.version}, but a post-commit operation failed: ${error.message}`, { cause: error });
+    }
     if (stageInstalled) {
       const failedRoot = path.join(parent, `.ucs-failed-${randomUUID()}`);
       await rename(roots.destination, failedRoot);
@@ -353,7 +376,10 @@ async function syncDirectoriesUnlocked({
     await rm(journalPath, { force: true });
     throw error;
   } finally {
-    await rm(stageRoot, { recursive: true, force: true });
+    try { await rm(stageRoot, { recursive: true, force: true }); }
+    catch (cleanupError) {
+      if (!stateCommitted) throw cleanupError;
+    }
   }
 }
 

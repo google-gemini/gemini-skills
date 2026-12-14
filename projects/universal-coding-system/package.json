@@ -1,6 +1,6 @@
 {
   "name": "@eibethsgm/universal-coding-system",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Secure, adapter-based multi-language code inspection and synchronization planning toolkit",
   "type": "module",

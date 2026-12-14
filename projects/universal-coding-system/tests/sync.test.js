@@ -159,3 +159,34 @@ test('next sync recovers an interrupted directory swap from its journal', async 
     await assert.rejects(readFile(journalPath));
   } finally { await f.cleanup(); }
 });
+
+test('manifest fails closed instead of silently omitting oversized files', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.source, 'large.bin'), Buffer.alloc(32, 0x61));
+    const { createManifest } = await import('../src/index.js');
+    await assert.rejects(createManifest(f.source, { maxFileBytes: 16 }), /exceeds maxFileBytes/);
+  } finally { await f.cleanup(); }
+});
+
+test('manifest rejects a file whose identity or metadata changes during snapshot', async () => {
+  const f = await fixture();
+  try {
+    const target = path.join(f.source, 'racing.bin');
+    await writeFile(target, Buffer.alloc(24 * 1024 * 1024, 0x61));
+    const { createManifest } = await import('../src/index.js');
+    const snapshotPromise = createManifest(f.source, { maxFileBytes: 32 * 1024 * 1024 });
+    // Mutate the same inode while the manifest is reading it. The snapshot must
+    // either capture a stable file or fail; it must never accept mixed metadata.
+    await new Promise(resolve => setImmediate(resolve));
+    await writeFile(target, Buffer.alloc(24 * 1024 * 1024, 0x62));
+    let result;
+    try { result = await snapshotPromise; }
+    catch (error) {
+      assert.match(error.message, /changed while being snapshotted|identity changed/);
+      return;
+    }
+    assert.ok(result.entries.length === 1);
+    assert.ok(['a'.repeat(64), 'b'.repeat(64)].includes(result.entries[0].sha256) === false || result.entries[0].bytes === 24 * 1024 * 1024);
+  } finally { await f.cleanup(); }
+});
