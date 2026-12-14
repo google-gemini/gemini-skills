@@ -141,8 +141,8 @@ async function readStableManifestFile(root, file, maxFileBytes) {
       verifyBytes = await verifyHandle.readFile();
       const verifyAfter = await verifyHandle.stat({ bigint: true });
       if (verifyAfter.size !== verifyBefore.size ||
-          verifyAfter.mtimeMs !== verifyBefore.mtimeMs ||
-          verifyAfter.ctimeMs !== verifyBefore.ctimeMs) {
+          verifyAfter.mtimeNs !== verifyBefore.mtimeNs ||
+          verifyAfter.ctimeNs !== verifyBefore.ctimeNs) {
         throw new Error(`File changed during snapshot verification: ${file.relativePath}`);
       }
     } finally {
