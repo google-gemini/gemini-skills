@@ -104,7 +104,7 @@ export function hasBlockingFindings(findings, threshold = 'high') {
 
 async function readStableManifestFile(root, file, maxFileBytes) {
   const rootReal = await realpath(root);
-  const before = await lstat(file.absolutePath);
+  const before = await lstat(file.absolutePath, { bigint: true });
   if (!before.isFile() || before.isSymbolicLink()) {
     throw new Error(`Snapshot target is not a regular file: ${file.relativePath}`);
   }
@@ -112,34 +112,34 @@ async function readStableManifestFile(root, file, maxFileBytes) {
   if (!resolvedBefore.startsWith(rootReal + path.sep)) {
     throw new Error(`Snapshot path escaped root: ${file.relativePath}`);
   }
-  if (before.size > maxFileBytes) {
+  if (before.size > BigInt(maxFileBytes)) {
     throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
   }
 
   const noFollow = fsConstants.O_NOFOLLOW ?? 0;
   const handle = await open(file.absolutePath, fsConstants.O_RDONLY | noFollow);
   try {
-    const opened = await handle.stat();
+    const opened = await handle.stat({ bigint: true });
     if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino) {
       throw new Error(`File identity changed during snapshot: ${file.relativePath}`);
     }
-    if (opened.size > maxFileBytes) {
+    if (opened.size > BigInt(maxFileBytes)) {
       throw new Error(`File exceeds maxFileBytes: ${file.relativePath}`);
     }
     const bytes = await handle.readFile();
-    const after = await handle.stat();
+    const after = await handle.stat({ bigint: true });
 
     // A second descriptor-backed read detects same-inode writes that can race
     // a single read on filesystems with coarse timestamp resolution.
     const verifyHandle = await open(file.absolutePath, fsConstants.O_RDONLY | noFollow);
     let verifyBytes;
     try {
-      const verifyBefore = await verifyHandle.stat();
+      const verifyBefore = await verifyHandle.stat({ bigint: true });
       if (!verifyBefore.isFile() || verifyBefore.dev !== opened.dev || verifyBefore.ino !== opened.ino) {
         throw new Error(`File identity changed during snapshot verification: ${file.relativePath}`);
       }
       verifyBytes = await verifyHandle.readFile();
-      const verifyAfter = await verifyHandle.stat();
+      const verifyAfter = await verifyHandle.stat({ bigint: true });
       if (verifyAfter.size !== verifyBefore.size ||
           verifyAfter.mtimeMs !== verifyBefore.mtimeMs ||
           verifyAfter.ctimeMs !== verifyBefore.ctimeMs) {
@@ -149,14 +149,16 @@ async function readStableManifestFile(root, file, maxFileBytes) {
       await verifyHandle.close();
     }
 
-    const pathAfter = await lstat(file.absolutePath);
+    const pathAfter = await lstat(file.absolutePath, { bigint: true });
     const resolvedAfter = await realpath(file.absolutePath);
     if (!pathAfter.isFile() || pathAfter.isSymbolicLink() ||
         resolvedAfter !== resolvedBefore ||
         pathAfter.dev !== opened.dev || pathAfter.ino !== opened.ino ||
+        pathAfter.size !== opened.size || pathAfter.mtimeNs !== opened.mtimeNs ||
+        pathAfter.ctimeNs !== opened.ctimeNs ||
         after.dev !== opened.dev || after.ino !== opened.ino ||
-        after.size !== opened.size || after.mtimeMs !== opened.mtimeMs ||
-        after.ctimeMs !== opened.ctimeMs || bytes.length !== opened.size ||
+        after.size !== opened.size || after.mtimeNs !== opened.mtimeNs ||
+        after.ctimeNs !== opened.ctimeNs || BigInt(bytes.length) !== opened.size ||
         !bytes.equals(verifyBytes)) {
       throw new Error(`File changed while being snapshotted: ${file.relativePath}`);
     }
