@@ -184,7 +184,27 @@ test('manifest rejects path replacement during snapshot and never follows the re
     // Atomic rename changes the path's inode without modifying the opened file.
     await new Promise(resolve => setImmediate(resolve));
     await writeFile(replacementPath, newBytes);
-    await rename(replacementPath, target);
+    try {
+      await rename(replacementPath, target);
+    } catch (error) {
+      // Windows does not replace an existing file with rename() in all runner
+      // configurations. Use a two-step path swap while preserving the open
+      // descriptor to the original inode.
+      if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+      const displacedPath = target + '.displaced';
+      try {
+        await rename(target, displacedPath);
+        await rename(replacementPath, target);
+      } catch (swapError) {
+        if (swapError.code === 'EPERM' || swapError.code === 'EBUSY') {
+          t.skip(`Windows runner prevents replacing an open snapshot target: ${swapError.code}`);
+          return;
+        }
+        throw swapError;
+      } finally {
+        await rm(displacedPath, { force: true });
+      }
+    }
     const outcome = await snapshotPromise;
     if (outcome.error) {
       assert.match(outcome.error.message, /identity changed|changed while being snapshotted|changed during snapshot verification/);
