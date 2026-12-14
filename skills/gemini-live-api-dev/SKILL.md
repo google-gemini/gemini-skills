@@ -29,6 +29,8 @@ Key capabilities:
 > The Live API connects directly via **WebSockets**. For WebRTC support or simplified integration, use a [partner integration](#partner-integrations).
 >
 > **Looking for real-time interactive world generation (`models/genie-4`)?** Genie 4 uses the **Live Interactions API** (`interactions.connect()` over WebRTC or WebSocket, not `ai.live.connect()`). Use the **`google-gemini/genie-4-live-world`** skill instead.
+>
+> **Looking for real-time music streaming (`lyria-realtime-exp`)?** `lyria-realtime-exp` and the Live Music API (`BidiGenerateMusic` / `live.music.connect`) shut down on December 15, 2026 with no automatic rerouting. For non-real-time music generation and editing, use `lyria-4` (or `lyria-3.5` / `lyria-3-clip-preview`) via the **`google-gemini/gemini-api-dev`** skill.
 
 ## Models
 
