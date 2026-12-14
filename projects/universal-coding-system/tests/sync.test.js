@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -187,6 +188,8 @@ test('manifest rejects a file whose identity or metadata changes during snapshot
       return;
     }
     assert.ok(result.entries.length === 1);
-    assert.ok(['a'.repeat(64), 'b'.repeat(64)].includes(result.entries[0].sha256) === false || result.entries[0].bytes === 24 * 1024 * 1024);
+    const oldHash = createHash('sha256').update(Buffer.alloc(24 * 1024 * 1024, 0x61)).digest('hex');
+    const newHash = createHash('sha256').update(Buffer.alloc(24 * 1024 * 1024, 0x62)).digest('hex');
+    assert.ok([oldHash, newHash].includes(result.entries[0].sha256), 'snapshot must contain one complete version, never mixed bytes');
   } finally { await f.cleanup(); }
 });
