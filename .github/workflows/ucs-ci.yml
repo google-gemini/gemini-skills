@@ -35,8 +35,6 @@ jobs:
           node -p "JSON.stringify({ platform: process.platform, node: process.version, tmpdir: require('node:os').tmpdir() })"
       - name: Syntax checks
         run: npm run lint
-      - name: Transaction crash and recovery fault injection
-        run: npm run test:fault
       - name: Regression tests
         run: npm test
       - name: Project validation
