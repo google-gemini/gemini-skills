@@ -11,13 +11,17 @@ The test harness terminates a child Node.js process with `process.exit(86)` at a
 | Checkpoint | Crash position | Required recovery invariant |
 |---|---|---|
 | `journal-initial:temp-synced` | Initial journal temp file synced, before journal rename | Destination unchanged; orphan temp removed on next run |
-| `journal-prepared` | Initial journal persisted, before stage creation | Destination unchanged; journal and absent stage cleaned |
+| `journal-initial:renamed` / `journal-prepared` | Initial journal persisted, before stage creation | Destination unchanged; journal and absent stage cleaned |
+| `stage-created` | Empty stage created | Destination unchanged; stage and journal cleaned |
+| `staging-file-copied:a.txt` | A destination file copied into stage | Destination unchanged; partial stage cleaned |
 | `stage-created` | Empty stage created | Destination unchanged; stage and journal cleaned |
 | `staging-file-copied:a.txt` | Existing destination file copied into stage | Destination unchanged; partial stage cleaned |
 | `staging-ready` | Stage manifest verified | Destination unchanged; stage cleaned |
 | `journal-destination-backed-up:temp-synced` | Destination renamed to backup; next journal temp synced | Backup restored; old destination recovered |
+| `journal-destination-backed-up:temp-synced` | Destination renamed to backup; next journal temp synced but not renamed | Backup restored; old destination recovered |
 | `destination-backed-up` | Backup rename and journal update complete | Backup restored; old destination recovered |
 | `journal-stage-installed:temp-synced` | Stage installed; journal update temp synced | Backup restored; uncommitted new destination discarded |
+| `journal-stage-installed:temp-synced` | New stage installed; next journal temp synced but not renamed | Backup restored; old destination recovered |
 | `stage-installed` | Stage install and journal update complete | Backup restored; old destination recovered |
 | `destination-verified` | Installed destination verified, state not committed | Backup restored; transaction treated as uncommitted |
 | `state:temp-synced` | New state temp file synced, before state rename | Old state remains authoritative; backup restored |
@@ -25,7 +29,7 @@ The test harness terminates a child Node.js process with `process.exit(86)` at a
 | `state-committed` | Commit point crossed | Destination retained; journal cleanup may be retried |
 | `journal-cleaned` | Commit complete and journal removed | New version remains authoritative |
 
-The test also checks that recovery removes orphaned stage directories, abandoned atomic-write temporary files, and the crashed process's stale lock.
+The 14 checkpoints are executed as independent child-process crashes. The test also checks that recovery removes orphaned stage directories, abandoned atomic-write temporary files, and the crashed process's stale lock.
 
 ## Atomic update model
 
