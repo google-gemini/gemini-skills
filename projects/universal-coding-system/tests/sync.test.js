@@ -1,7 +1,8 @@
 import test from 'node:test';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rename, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rename, rm, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createSnapshot, planThreeWaySync, syncDirectories, rollbackSync } from '../src/sync.js';
@@ -301,4 +302,70 @@ test('filesystem security: synchronization rejects traversal paths in supplied s
   const valid = { schemaVersion: 1, algorithm: 'sha256', entries: [] };
   const unsafe = { ...valid, entries: [{ path: '../outside.txt', sha256: 'a'.repeat(64), bytes: 1 }] };
   assert.throws(() => planThreeWaySync(valid, unsafe, valid), /Unsafe synchronization path/);
+});
+
+
+test('fault injection: process crashes at every durable transaction phase recover consistently', async (t) => {
+  const phases = [
+    'journal-prepared',
+    'staging-ready',
+    'destination-backed-up',
+    'stage-installed',
+    'destination-verified',
+    'state-committed',
+    'journal-cleaned'
+  ];
+  for (const phase of phases) {
+    await t.test(phase, async () => {
+      const f = await fixture();
+      try {
+        const baseRoot = path.join(f.parent, 'base');
+        await mkdir(baseRoot);
+        await writeFile(path.join(baseRoot, 'a.txt'), 'old-version');
+        await writeFile(path.join(f.source, 'a.txt'), 'new-version');
+        await writeFile(path.join(f.destination, 'a.txt'), 'old-version');
+        const base = await createSnapshot(baseRoot);
+        const moduleUrl = new URL('../src/sync.js', import.meta.url).href;
+        const childScript = `
+          import { syncDirectories } from ${JSON.stringify(moduleUrl)};
+          const baseSnapshot = ${JSON.stringify(base)};
+          await syncDirectories({
+            sourceRoot: ${JSON.stringify(f.source)},
+            destinationRoot: ${JSON.stringify(f.destination)},
+            baseSnapshot,
+            onTransactionPhase: current => {
+              if (current === ${JSON.stringify(phase)}) process.exit(86);
+            }
+          });
+          process.exit(87);
+        `;
+        const child = spawn(process.execPath, ['--input-type=module', '-e', childScript], { stdio: 'ignore' });
+        const exit = await new Promise((resolve, reject) => {
+          child.once('error', reject);
+          child.once('exit', (code, signal) => resolve({ code, signal }));
+        });
+        assert.equal(exit.code, 86, `child must terminate abruptly at ${phase}; got ${JSON.stringify(exit)}`);
+
+        const committed = ['state-committed', 'journal-cleaned'].includes(phase);
+        if (committed) {
+          const recovered = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination });
+          assert.equal(recovered.status, 'unchanged');
+          assert.equal(recovered.version, 1);
+          assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'new-version');
+        } else {
+          const recovered = await syncDirectories({
+            sourceRoot: baseRoot, destinationRoot: f.destination, baseSnapshot: base
+          });
+          assert.equal(recovered.status, 'unchanged');
+          assert.equal(recovered.version, 0);
+          assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'old-version');
+        }
+        const leftovers = (await readdir(f.parent)).filter(name => name.startsWith('.ucs-stage-'));
+        assert.deepEqual(leftovers, [], 'recovery must remove every transaction stage directory');
+        await assert.rejects(readFile(path.join(f.parent, '.destination.ucs-state.json.txn.json')), { code: 'ENOENT' });
+      } finally {
+        await f.cleanup();
+      }
+    });
+  }
 });
