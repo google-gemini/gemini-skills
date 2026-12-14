@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  lstat, mkdir, open, readFile, realpath, rename, rm,
+  lstat, mkdir, open, readFile, readdir, realpath, rename, rm,
   writeFile
 } from 'node:fs/promises';
 import path from 'node:path';
@@ -136,9 +136,9 @@ async function copyTree(sourceRoot, stageRoot, maxFileBytes) {
   }
 }
 
-async function atomicWriteJson(filePath, value) {
+async function atomicWriteJson(filePath, value, { label, onPhase } = {}) {
   const parent = path.dirname(filePath);
-  const temp = path.join(parent, `.ucs-state-${randomUUID()}.tmp`);
+  const temp = path.join(parent, `${path.basename(filePath)}.${randomUUID()}.tmp`);
   const handle = await open(temp, 'wx', 0o600);
   try {
     await handle.writeFile(JSON.stringify(value, null, 2) + '\n', 'utf8');
@@ -146,11 +146,24 @@ async function atomicWriteJson(filePath, value) {
   } finally {
     await handle.close();
   }
+  if (onPhase && label) await onPhase(`${label}:temp-synced`);
   try {
     await rename(temp, filePath);
+    if (onPhase && label) await onPhase(`${label}:renamed`);
   } catch (error) {
     await rm(temp, { force: true });
     throw error;
+  }
+}
+
+async function cleanupAtomicTemps(stateFile) {
+  const parent = path.dirname(stateFile);
+  const prefixes = [path.basename(stateFile) + '.', path.basename(stateFile + '.txn.json') + '.'];
+  for (const name of await readdir(parent)) {
+    if (!name.endsWith('.tmp') || !prefixes.some(prefix => name.startsWith(prefix))) continue;
+    const candidate = path.join(parent, name);
+    const info = await lstat(candidate);
+    if (info.isFile() || info.isSymbolicLink()) await rm(candidate, { force: true });
   }
 }
 
@@ -280,6 +293,7 @@ async function syncDirectoriesUnlocked({
   const stateFile = resolveStatePath(roots.destination, statePath);
   const state = await readState(stateFile);
   await recoverInterruptedSync(roots.destination, stateFile, state);
+  await cleanupAtomicTemps(stateFile);
   if (baseSnapshot && state.baseSnapshot && baseSnapshot.version !== state.version) {
     throw new Error('Explicit baseSnapshot version does not match the persisted synchronization version');
   }
@@ -320,9 +334,10 @@ async function syncDirectoriesUnlocked({
     await atomicWriteJson(journalPath, {
       schemaVersion: 1, backupRoot, stageRoot, phase: 'staging',
       createdAt: new Date().toISOString()
-    });
+    }, { label: 'journal-initial', onPhase: checkpoint });
     await checkpoint('journal-prepared');
     await mkdir(stageRoot, { mode: 0o700 });
+    await checkpoint('stage-created');
     await copyTree(roots.destination, stageRoot, maxFileBytes);
     const sourceEntries = toMap(sourceSnapshot);
     for (const operation of plan.operations) {
@@ -347,15 +362,15 @@ async function syncDirectoriesUnlocked({
     const expected = { schemaVersion: 1, algorithm: 'sha256', entries: [...expectedEntries.values()].sort((a, b) => a.path.localeCompare(b.path)) };
     const stagedManifest = await createManifest(stageRoot, { maxFileBytes });
     if (!sameManifest(expected, stagedManifest)) throw new Error('Staging verification failed; destination was not changed');
-    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-verified' });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-verified' }, { label: 'journal-stage-verified', onPhase: checkpoint });
     await checkpoint('staging-ready');
     await rename(roots.destination, backupRoot);
     destinationMoved = true;
-    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'destination-backed-up' });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'destination-backed-up' }, { label: 'journal-destination-backed-up', onPhase: checkpoint });
     await checkpoint('destination-backed-up');
     await rename(stageRoot, roots.destination);
     stageInstalled = true;
-    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed' });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed' }, { label: 'journal-stage-installed', onPhase: checkpoint });
     await checkpoint('stage-installed');
     const verifiedManifest = await createManifest(roots.destination, { maxFileBytes });
     if (!sameManifest(expected, verifiedManifest)) throw new Error('Post-sync verification failed');
@@ -372,7 +387,7 @@ async function syncDirectoriesUnlocked({
     state.version = nextVersion;
     state.baseSnapshot = { ...sourceSnapshot, version: nextVersion };
     state.updatedAt = new Date().toISOString();
-    await atomicWriteJson(stateFile, state);
+    await atomicWriteJson(stateFile, state, { label: 'state', onPhase: checkpoint });
     stateCommitted = true;
     await checkpoint('state-committed');
 
