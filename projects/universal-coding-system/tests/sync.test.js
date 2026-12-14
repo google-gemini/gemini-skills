@@ -307,11 +307,18 @@ test('filesystem security: synchronization rejects traversal paths in supplied s
 
 test('fault injection: process crashes at every durable transaction phase recover consistently', async (t) => {
   const phases = [
+    'journal-initial:temp-synced',
     'journal-prepared',
+    'stage-created',
+    'staging-file-copied:a.txt',
     'staging-ready',
+    'journal-destination-backed-up:temp-synced',
     'destination-backed-up',
+    'journal-stage-installed:temp-synced',
     'stage-installed',
     'destination-verified',
+    'state:temp-synced',
+    'state:renamed',
     'state-committed',
     'journal-cleaned'
   ];
@@ -346,7 +353,7 @@ test('fault injection: process crashes at every durable transaction phase recove
         });
         assert.equal(exit.code, 86, `child must terminate abruptly at ${phase}; got ${JSON.stringify(exit)}`);
 
-        const committed = ['state-committed', 'journal-cleaned'].includes(phase);
+        const committed = ['state:renamed', 'state-committed', 'journal-cleaned'].includes(phase);
         if (committed) {
           const recovered = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination });
           assert.equal(recovered.status, 'unchanged');
@@ -361,6 +368,8 @@ test('fault injection: process crashes at every durable transaction phase recove
           assert.equal(await readFile(path.join(f.destination, 'a.txt'), 'utf8'), 'old-version');
         }
         const leftovers = (await readdir(f.parent)).filter(name => name.startsWith('.ucs-stage-'));
+        const tempFiles = (await readdir(f.parent)).filter(name => name.endsWith('.tmp'));
+        assert.deepEqual(tempFiles, [], 'recovery must remove abandoned atomic-write temporary files');
         assert.deepEqual(leftovers, [], 'recovery must remove every transaction stage directory');
         await assert.rejects(readFile(path.join(f.parent, '.destination.ucs-state.json.txn.json')), { code: 'ENOENT' });
       } finally {
