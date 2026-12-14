@@ -170,7 +170,7 @@ test('manifest fails closed instead of silently omitting oversized files', async
   } finally { await f.cleanup(); }
 });
 
-test('manifest rejects path replacement during snapshot and never follows the replacement', async () => {
+test('manifest rejects path replacement during snapshot and never follows the replacement', async (t) => {
   const f = await fixture();
   try {
     const target = path.join(f.source, 'racing.bin');
