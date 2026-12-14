@@ -155,7 +155,7 @@ operation = client.file_search_stores.upload_to_file_search_store(
 )
 while not operation.done:
     time.sleep(5)
-    operation = client.operations.get(operation)
+    operation = client.operations.get(name=operation.name)
 
 interaction = client.interactions.create(
     model="gemini-4-hydrogen",
