@@ -83,6 +83,10 @@ To streamline real-time audio/video app development, use a third-party integrati
 
 ### Authentication
 
+> [!IMPORTANT]
+> - `google-genai >= 3.0.0` (Python) and `@google/genai >= 3.0.0` (JS/TS) default to `v1`, while the Live API requires `v1beta` (omitting it returns a `404` on WebSocket connect).
+> - Always configure `http_options` at the **client** level (`genai.Client(http_options={"api_version": "v1beta"})`) rather than inside `LiveConnectConfig(http_options=...)` — per-connect `LiveConnectConfig.http_options` was added in `google-genai 2.34.0` (which also dropped Python 3.10), so passing it in `LiveConnectConfig` raises `ValueError` on `google-genai <= 2.33.0` (Python 3.10).
+
 #### Python
 
 ```python
@@ -477,6 +481,7 @@ For step-by-step migration checklists and protocol deltas when upgrading from `g
 8. **Clear audio playback queues** on interruption signals (`interrupted: true`)
 9. **Process all parts** in each server event — events can contain multiple content parts
 10. **Monitor `server_content.interaction_status`** (`serverContent?.interactionStatus` in JS/TS; `IN_PROGRESS` vs `IDLE`) when using `gemini-4-live` with `thinking_level` set to `LOW`/`MEDIUM`/`HIGH` rather than relying on `turn_complete` alone
+11. **Filter tiny leading zero-byte PCM chunks** — Live audio turns can occasionally emit a leading empty or `<= 4`-byte all-zero 24kHz PCM chunk ahead of real speech. Filter out empty or `<= 4`-byte all-zero leading PCM chunks before feeding audio into a resampler (such as 24kHz → 8kHz telephony) or recording Time to First Audio (TTFA) metrics to avoid clicks and skewed latency measurements
 
 ## Documentation Lookup
 
