@@ -222,8 +222,19 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
   const historyDir = path.join(parent, `.${path.basename(destinationRoot)}.ucs-history`);
   const backup = path.resolve(journal.backupRoot);
   const stage = path.resolve(journal.stageRoot);
-  if (path.dirname(backup) !== historyDir || !path.basename(backup).startsWith('v') ||
-      path.dirname(stage) !== parent || !path.basename(stage).startsWith('.ucs-stage-')) {
+  // Windows temporary paths may contain 8.3 aliases (for example RUNNER~1).
+  // Resolve existing parent directories before comparing journal boundaries.
+  const [backupParentReal, historyReal, stageParentReal, parentReal] = await Promise.all([
+    realpath(path.dirname(backup)), realpath(historyDir),
+    realpath(path.dirname(stage)), realpath(parent)
+  ]);
+  const samePath = (left, right) => {
+    const a = path.normalize(left);
+    const b = path.normalize(right);
+    return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  };
+  if (!samePath(backupParentReal, historyReal) || !path.basename(backup).startsWith('v') ||
+      !samePath(stageParentReal, parentReal) || !path.basename(stage).startsWith('.ucs-stage-')) {
     throw new Error('Interrupted sync journal paths failed validation');
   }
   const committedRecord = state.history.find(item => item.backupRoot === backup);
