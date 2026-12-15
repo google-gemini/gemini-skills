@@ -73,3 +73,10 @@ A follow-up regression set covers missing-backup ambiguity:
 - If restoration of a backup fails after the destination was displaced, recovery attempts to put the displaced destination back before returning an error.
 
 These checks improve application-level recovery safety. They do not provide power-loss durability or eliminate the documented concurrent-reader visibility gap.
+
+
+## Backup integrity follow-up
+
+The post-merge recovery path now verifies the contents of a retained backup against the journaled `previousManifest` before moving the current destination. Committed recovery verifies the retained backup against the history record as well as checking the installed destination against `resultManifest`. Explicit rollback verifies the backup before displacing the current destination. A missing, symlinked, non-directory, or content-mismatched backup fails closed without intentionally replacing the current destination.
+
+Regression tests cover a corrupted backup during interrupted recovery and a corrupted retained backup during explicit rollback. These are application-level checks; they do not certify power-loss durability, parent-directory fsync behavior, or crash recovery during the rollback operation itself.
