@@ -264,9 +264,16 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
   const committedRecord = state.history.find(item => item.backupRoot === backup);
   if (committedRecord) {
     assertSnapshot(committedRecord.resultManifest, 'committed resultManifest');
-    const actual = await createManifest(destinationRoot, { maxFileBytes: committedRecord.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES });
+    assertSnapshot(committedRecord.previousManifest, 'committed previousManifest');
+    const [actual, retainedBackup] = await Promise.all([
+      createManifest(destinationRoot, { maxFileBytes: committedRecord.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES }),
+      createManifest(backup, { maxFileBytes: committedRecord.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES })
+    ]);
     if (!sameManifest(committedRecord.resultManifest, actual)) {
       throw new Error('Committed transaction destination does not match persisted state; manual recovery is required');
+    }
+    if (!sameManifest(committedRecord.previousManifest, retainedBackup)) {
+      throw new Error('Committed transaction backup does not match persisted history; manual recovery is required');
     }
   } else {
     let backupInfo = null;
@@ -279,6 +286,16 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
     if (backupInfo) {
       if (backupInfo.isSymbolicLink() || !backupInfo.isDirectory()) {
         throw new Error('Interrupted sync backup is not a regular directory; manual recovery is required');
+      }
+      if (!journal.previousManifest) {
+        throw new Error('Interrupted sync journal has no previous manifest; backup cannot be trusted');
+      }
+      assertSnapshot(journal.previousManifest, 'journal previousManifest');
+      const backupManifest = await createManifest(backup, {
+        maxFileBytes: journal.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES
+      });
+      if (!sameManifest(journal.previousManifest, backupManifest)) {
+        throw new Error('Interrupted sync backup does not match the previous manifest; manual recovery is required');
       }
       const failed = path.join(parent, `.ucs-recovery-failed-${randomUUID()}`);
       let destinationDisplaced = false;
@@ -482,7 +499,17 @@ async function syncDirectoriesUnlocked({
     if (stageInstalled) {
       const failedRoot = path.join(parent, `.ucs-failed-${randomUUID()}`);
       await rename(roots.destination, failedRoot);
-      if (destinationMoved) await rename(backupRoot, roots.destination);
+      try {
+        if (destinationMoved) await rename(backupRoot, roots.destination);
+      } catch (restoreError) {
+        try { await rename(failedRoot, roots.destination); }
+        catch (preserveError) {
+          throw new AggregateError([error, restoreError, preserveError],
+            'Sync rollback failed; the displaced destination and transaction journal must be preserved for manual recovery');
+        }
+        throw new AggregateError([error, restoreError],
+          'Sync backup restoration failed; the displaced destination was restored and the transaction journal was preserved');
+      }
       await rm(failedRoot, { recursive: true, force: true });
     } else if (destinationMoved) {
       await rename(backupRoot, roots.destination);
@@ -583,10 +610,22 @@ async function rollbackSyncUnlocked({ destinationRoot, statePath } = {}) {
     throw new Error('Rollback backup path failed validation');
   }
   assertSnapshot(latest.previousManifest, 'rollback previousManifest');
+  const backupInfo = await lstat(backup);
+  if (backupInfo.isSymbolicLink() || !backupInfo.isDirectory()) {
+    throw new Error('Rollback backup is not a regular directory; current destination was not changed');
+  }
+  const backupManifest = await createManifest(backup, {
+    maxFileBytes: latest.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES
+  });
+  if (!sameManifest(latest.previousManifest, backupManifest)) {
+    throw new Error('Rollback backup does not match its retained manifest; current destination was not changed');
+  }
   const temporary = path.join(parent, `.ucs-rollback-current-${randomUUID()}`);
   await rename(destination, temporary);
+  let backupInstalled = false;
   try {
     await rename(backup, destination);
+    backupInstalled = true;
     const restored = await createManifest(destination, { maxFileBytes: latest.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES });
     if (!sameManifest(latest.previousManifest, restored)) throw new Error('Rollback verification failed');
     state.history.pop();
@@ -599,11 +638,11 @@ async function rollbackSyncUnlocked({ destinationRoot, statePath } = {}) {
   } catch (error) {
     const failed = path.join(parent, `.ucs-rollback-failed-${randomUUID()}`);
     try {
-      await rename(destination, failed);
+      if (backupInstalled) await rename(destination, failed);
       await rename(temporary, destination);
-      await rename(failed, backup);
+      if (backupInstalled) await rename(failed, backup);
     } catch (restoreError) {
-      throw new AggregateError([error, restoreError], 'Rollback failed and automatic restoration also failed');
+      throw new AggregateError([error, restoreError], 'Rollback failed and automatic restoration also failed; preserve all remaining recovery artifacts');
     }
     throw error;
   }

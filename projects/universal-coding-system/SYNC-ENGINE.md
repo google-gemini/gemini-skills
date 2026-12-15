@@ -73,3 +73,8 @@ UCS writes a sibling state file named `.<destination-name>.ucs-state.json`, a si
 - A SHA-256 digest detects content changes but does not authenticate the source or establish provenance.
 - Manifests contain paths, sizes and hashes, not file contents. The state/history directories do contain backups.
 - Remote GitHub writes, cross-device synchronization, semantic merge, file-level permissions/ACL fidelity, and distributed locking are not implemented.
+
+
+## Backup verification
+
+Interrupted recovery verifies a retained backup against the journaled previous manifest before replacing the current destination. Committed recovery verifies both the installed result and the retained previous-version backup. Explicit rollback verifies the backup before moving the current destination and verifies the restored tree before committing the rollback state. A missing or mismatched backup fails closed and leaves the current destination untouched whenever verification occurs before the swap.
