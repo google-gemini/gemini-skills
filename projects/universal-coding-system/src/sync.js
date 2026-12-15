@@ -311,11 +311,6 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
       // moved, and only when the old destination still matches the journaled
       // pre-transaction manifest. All later/ambiguous states require manual
       // intervention; never discard the only recovery record.
-      const preBackupPhases = new Set(['staging', 'stage-verified']);
-      if (!preBackupPhases.has(journal.phase) || !journal.previousManifest) {
-        throw new Error('Interrupted sync backup is missing in an ambiguous transaction state; manual recovery is required');
-      }
-      assertSnapshot(journal.previousManifest, 'journal previousManifest');
       let destinationInfo;
       try {
         destinationInfo = await lstat(destinationRoot);
@@ -325,6 +320,11 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
         }
         throw error;
       }
+      const preBackupPhases = new Set(['staging', 'stage-verified']);
+      if (!preBackupPhases.has(journal.phase) || !journal.previousManifest) {
+        throw new Error('Interrupted sync backup is missing in an ambiguous transaction state; manual recovery is required');
+      }
+      assertSnapshot(journal.previousManifest, 'journal previousManifest');
       if (destinationInfo.isSymbolicLink() || !destinationInfo.isDirectory()) {
         throw new Error('Interrupted sync destination cannot be safely verified; manual recovery is required');
       }
