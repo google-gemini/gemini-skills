@@ -24,9 +24,9 @@ description: Use this skill when writing code that calls the Gemini API for text
 - `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite): 65k / 32k tokens, ultra-fast image generation and editing
 - `gemini-3.8-flash-tts`: expressive text-to-speech, multi-speaker dialogue, Voice Design, Voice Remixing, and Voice Replication
 - `gemini-3.8-flash-lite-tts`: fast, cost-efficient text-to-speech for voice agents and high-volume generation
-- `lyria-4`: paid tier only ($0.10/song), 1M / 65k tokens, flagship 48 kHz stereo music generation and editing (~45s to 5 min, MP3 default or uncompressed WAV), purely instrumental audio references, multi-turn editing (`previous_interaction_id` / `Part.thought_signature`), localized inpainting, outpainting, and single-stem edits
-- `lyria-3.5`: full-length 44.1 kHz stereo music generation (up to ~3 min, $0.08/song) from text or image inputs (use for image-to-music)
-- `lyria-3-clip-preview`: 30-second 44.1 kHz stereo music clips and loops ($0.04/song) from text or image inputs
+- `lyria-4`: paid tier only (`v1beta`, $0.10/song), 1M / 65k tokens, flagship 48 kHz stereo music generation and editing (~45s to 5 min, MP3 default or uncompressed WAV), purely instrumental audio references, multi-turn editing (`previous_interaction_id` / `Part.thought_signature`), localized inpainting, outpainting, and single-stem edits
+- `lyria-3.5`: full-length 44.1 kHz stereo music generation (`v1beta`, up to ~3 min, $0.08/song) from text or image inputs (use for image-to-music)
+- `lyria-3-clip-preview`: 30-second 44.1 kHz stereo music clips and loops (`v1beta`, $0.04/song) from text or image inputs
 - `gemini-omni-1.2-flash`: video generation (3s–15s, 10s default), first-frame-to-video, first-and-last-frame transitions (3s–10s), video extensions (3s–10s per turn, up to 30s total), video editing, and reference-guided generation
 - `models/genie-4` (Genie 4): real-time interactive 720p @ 24 fps video + 48 kHz stereo audio world generation & simulation (`120s` max session, paid tier only) over the Live Interactions API (`interactions.connect()` via WebRTC or WebSocket, `v1beta`) — use the **`google-gemini/genie-4-live-world`** skill
 - `gemma-4-31b-it`: Gemma 4 dense model, 31B parameters
