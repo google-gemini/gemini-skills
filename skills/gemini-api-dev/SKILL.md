@@ -52,7 +52,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **JavaScript/TypeScript**: `@google/genai` >= 3.8.0 → `npm install @google/genai`
 
 > [!NOTE]
-> SDK versions >= 3.0.0 default to `v1` for the Interactions API. For `v1beta`-only features (Managed Agents, Decisions API, Audio Transcription / `gemini-transcribe-1`, Text-to-Speech / `gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts` / `speechConfig`, Live Interactions / `models/genie-4`, and new Nano Banana 3 image fields), opt in with `http_options={"api_version": "v1beta"}` (Python), `{ httpOptions: { apiVersion: "v1beta" } }` (JS/TS), or `GOOGLE_GENAI_API_VERSION=beta`. Omitting `v1beta` for TTS on `google-genai >= 3.0.0` causes `400 INVALID_ARGUMENT` (`Unknown name 'speechConfig'`).
+> SDK versions >= 3.0.0 default to `v1` for the Interactions API. For `v1beta`-only features (Managed Agents, Decisions API, Audio Transcription / `gemini-transcribe-1`, Music Generation / `lyria-4` / `lyria-3.5` / `lyria-3-clip-preview`, Text-to-Speech / `gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts` / `speechConfig`, Live Interactions / `models/genie-4`, and new Nano Banana 3 image fields), opt in with `http_options={"api_version": "v1beta"}` (Python), `{ httpOptions: { apiVersion: "v1beta" } }` (JS/TS), or `GOOGLE_GENAI_API_VERSION=beta`. Omitting `v1beta` on `google-genai >= 3.0.0` causes HTTP 404 for Lyria models and `400 INVALID_ARGUMENT` (`Unknown name 'speechConfig'`) for TTS.
 > SDK versions >= 2.0.0 automatically use the new steps schema and do not support the legacy schema.
 > Legacy SDKs `google-generativeai` (Python) and `@google/generative-ai` (JS) are **deprecated**. Never use them.
 
@@ -67,7 +67,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **Interactive world simulation (`models/genie-4`)**: Requires `v1beta`, a Paid tier API key, and SDKs >= 3.5.0 (`interactions.connect()` over WebRTC in browsers or WebSocket in Python/Node.js; always call `complete()` to stop billing). Use the **`google-gemini/genie-4-live-world`** skill.
 - **Audio transcription (`gemini-transcribe-1`)**: Requires `v1beta`. Supports up to 8 hours per request (use `background=True` + poll on Interactions for 1–8h recordings; only chunk into ≤15-min segments when speaker diarization is enabled), up to 93 languages, up to 1,000 `custom_vocabulary` terms (compatible with diarization and word timestamps), smart mode + `source_text` voice editing (up to 64 KiB; incompatible with timestamps/diarization), word timestamps (up to 8h, verbatim), and speaker diarization (up to 8 speakers, `spk:0`/`spk:1` labels, ≤15 min, verbatim). Fetch `transcribe.md` for full parameters.
 - **Image generation & editing (`gemini-nano-banana-3`)**: Paid tier only (`1K`–`8K`; `thinking_level`: `"minimal"`, `"medium"` default, `"high"`; omit `max_output_tokens`). Opt in to `v1beta` (SDK >= 3.8.0) for `background`, `mime_type="image/png"`, `"8K"`, `image_config.task` (`"upscale"` / `"svg_layering"`), and hard-mask `annotations`; fetch `image-generation.md` for full parameters.
-- **Music generation & editing (`lyria-4`)**: Paid tier only ($0.10/song), 48 kHz stereo MP3 (`audio/mpeg` default) or uncompressed WAV (`response_format={"type": "audio", "mime_type": "audio/wav"}`), ~45s to 5 min, set a generous client timeout (e.g. `300_000` ms). Accepts text and one purely instrumental WAV/MP3 reference (≥3s, up to ~5 min upload, ~30s style window; vocal/speech/humming uploads fail with `PROHIBITED_CONTENT`). Chain multi-turn edits, localized inpainting, outpainting, lyric changes, and single-stem edits (one stem per call) via `previous_interaction_id` (`store=True`) on Interactions or `Part.thought_signature` on `generateContent`; outputs embed SynthID + C2PA provenance. Does not support image inputs (use `lyria-3.5` or `lyria-3-clip-preview`), `system_instruction`, `thinking_config` (`thinking_level`/`thinking_budget`), Google Search/tools, Batch/Flex/Priority, caching, or Live API; `stream=True` buffers until completion and `usage_metadata` reports `0` output tokens. Fetch `music-generation.md` and `models/lyria-4.md` for full parameters.
+- **Music generation & editing (`lyria-4`)**: Requires `v1beta` (SDKs >= 3.0.0 default to `v1`, which returns 404). Paid tier only ($0.10/song), 48 kHz stereo MP3 (`audio/mpeg` default) or uncompressed WAV (`response_format={"type": "audio", "mime_type": "audio/wav"}`), ~45s to 5 min, set a generous client timeout (e.g. `300_000` ms). Accepts text and one purely instrumental WAV/MP3 reference (≥3s, up to ~5 min upload, ~30s style window; vocal/speech/humming uploads fail with `PROHIBITED_CONTENT`). Chain multi-turn edits, localized inpainting, outpainting, lyric changes, and single-stem edits (one stem per call) via `previous_interaction_id` (`store=True`) on Interactions or `Part.thought_signature` on `generateContent`; outputs embed SynthID + C2PA provenance. Does not support image inputs (use `lyria-3.5` or `lyria-3-clip-preview`), `system_instruction`, `thinking_config` (`thinking_level`/`thinking_budget`), Google Search/tools, Batch/Flex/Priority, caching, or Live API; `stream=True` buffers until completion and `usage_metadata` reports `0` output tokens. Fetch `music-generation.md` and `models/lyria-4.md` for full parameters.
 - **Migrating from `generateContent`**: Read `references/migration.md` for the scoping, checklist, and before/after code examples. Always confirm scope with the user before editing.
 - **Model upgrades**: Drop-in, swap the model string. Deprecated models (`gemini-2.0-*`, `gemini-1.5-*`, `gemini-4-argon`) must be replaced, see `references/migration.md` (for retired non-drop-in `lyria-realtime-exp`, see the Lyria 4 migration bullet below).
 - **Migrating to Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
@@ -506,14 +506,14 @@ See the [Audio Transcription guide](https://aistudio.google.com/docs/transcribe.
 
 ## Music Generation & Editing (Lyria 4)
 
-Use `lyria-4` (paid tier only, $0.10/song; `1,048,576` input / `65,536` output tokens) to generate 48 kHz stereo full-length songs (~45s to 5 min) with a labeled song plan and lyrics, condition or arrange purely instrumental WAV/MP3 references, and iteratively edit tracks across turns via `previous_interaction_id` (Interactions API with `store=True`) or `Part.thought_signature` (`generateContent`). Set a generous client timeout (e.g. `300_000` ms).
+Use `lyria-4` with `v1beta` (paid tier only, $0.10/song; `1,048,576` input / `65,536` output tokens) to generate 48 kHz stereo full-length songs (~45s to 5 min) with a labeled song plan and lyrics, condition or arrange purely instrumental WAV/MP3 references, and iteratively edit tracks across turns via `previous_interaction_id` (Interactions API with `store=True`) or `Part.thought_signature` (`generateContent`). Set `api_version="v1beta"` and a generous client timeout (e.g. `300_000` ms).
 
 ### Python
 ```python
 import base64
 from google import genai
 
-client = genai.Client(http_options={"timeout": 300_000})
+client = genai.Client(http_options={"api_version": "v1beta", "timeout": 300_000})
 
 # Turn 1: Generate a 48 kHz stereo song (MP3 default; pass response_format for uncompressed WAV)
 turn1 = client.interactions.create(
@@ -547,7 +547,7 @@ if turn2.output_audio and turn2.output_audio.data:
 import { writeFileSync } from "node:fs";
 import { GoogleGenAI } from "@google/genai";
 
-const ai = new GoogleGenAI({ httpOptions: { timeout: 300_000 } });
+const ai = new GoogleGenAI({ httpOptions: { apiVersion: "v1beta", timeout: 300_000 } });
 
 // Turn 1: Generate a 48 kHz stereo song (MP3 default; pass response_format for uncompressed WAV)
 const turn1 = await ai.interactions.create({
