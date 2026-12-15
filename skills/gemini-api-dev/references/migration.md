@@ -18,7 +18,7 @@ Even imperative requests like "migrate my code", "upgrade to gemini 3", "migrate
 **Sizing the scope (large repos).** Before asking, get a per-directory count:
 
 ```sh
-rg -l "generate_content|generateContent|live\.music\.connect|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-3-pro|gemini-3\.1-pro|gemini-3\.1-flash-lite|gemini-3\.1-flash-tts|gemini-3\.1-flash-image|gemini-3\.1-flash-live|gemini-3\.5|gemini-3\.6|gemini-3\.7|gemini-3\.8-flash([\"'\s]|$)|gemini-3\.8-live|gemini-3-flash|gemini-4-argon|gemini-omni-1\.1|gemini-omni-flash-preview|gemini-embedding-2-preview|text-embedding-004|veo-|imagen-|lyria-realtime-exp|lyria-3-pro-preview|lyria-3\.5|thinking_budget|temperature" --type-not md | cut -d/ -f1 | sort | uniq -c | sort -rn
+rg -l "generate_content|generateContent|live\.music\.connect|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-3-pro|gemini-3\.1-pro|gemini-3\.1-flash-lite|gemini-3\.1-flash-tts|gemini-3\.1-flash-image|gemini-3\.1-flash-live|gemini-3\.5|gemini-3\.6|gemini-3\.7|gemini-3\.8-flash([\"'\s]|$)|gemini-3\.8-live|gemini-3-flash|gemini-4-argon|gemini-omni-1\.1|gemini-omni-flash-preview|gemini-embedding-2-preview|text-embedding-004|veo-|imagen-|lyria-realtime-exp|lyria-3-pro-preview|lyria-3\.5|gemini-decision-1|thinking_budget|temperature" --type-not md | cut -d/ -f1 | sort | uniq -c | sort -rn
 ```
 
 Present the breakdown in your question (e.g. *"Found 42 references across 3 directories: src/ (28), tests/ (10), scripts/ (4). Which to migrate?"*).
@@ -79,6 +79,7 @@ For full before/after code examples, fetch the [Migration Guide](https://aistudi
 | `gemini-3.1-flash-image`, `gemini-3-pro-image`, or `gemini-2.5-flash-image` (shutdown March 15, 2027) | `gemini-nano-banana-3` | Latest Nano Banana image model (paid tier only): `131k` / `65k` tokens, `1K`–`8K` output, native alpha transparency, registered layer decomposition, hard mask editing, direct upscaling, layered SVG, object segmentation, and promptable dense visual perception (`gemini-nano-banana-2.1` remains available with no shutdown date) |
 | `lyria-3.5` | `lyria-4` | Flagship music model (paid tier only, `v1beta`, $0.10/song): 48 kHz stereo up to 5 min (MP3 or uncompressed WAV), instrumental audio references, multi-turn editing (`previous_interaction_id` / `Part.thought_signature`), inpainting, outpainting, and single-stem edits (`lyria-3.5` remains active for image-to-music and `lyria-3-clip-preview` for 30s clips) |
 | `gemini-3.5-transcribe` or legacy audio understanding / ASR | `gemini-transcribe-1` | Drop-in speech-to-text upgrade (37% cheaper, `v1beta`): up to 8 hours per request, 93 languages, up to 1,000 `custom_vocabulary` terms (compatible with diarization and word timestamps), smart voice editing, and speaker diarization (`spk:0`/`spk:1`, up to 8 speakers, ≤15 min). `gemini-3.5-transcribe` remains available as previous generation |
+| `gemini-decision-1` | `gemini-decision-2` | Higher accuracy and lower latency at the same price ($0.10/1M input tokens, 0 output tokens, `v1beta`), full `[0, 1]` `noul` range, and spread-aware `score` `confidence`. Requires removing `[0.01, 0.99]` assertions and recalibrating thresholds (`gemini-decision-1` remains active with no shutdown date) |
 | Legacy Live API (`gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.5-transcribe-live`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-*`, `gemini-2.0-flash-live-001`) | `gemini-4-live`, `gemini-4-live-translate`, or `gemini-transcribe-live-1` | Install `google-gemini/gemini-live-api-dev` skill and see its `references/migration.md` for Live API protocol changes (`v1beta` routing, unified `thinking_level`, `server_content.interaction_status`, and Gemini Transcribe Live 1 updates) |
 
 ### Managed Agents
@@ -128,6 +129,7 @@ Every item is tagged: **`[BLOCKS]`** items cause errors or broken behavior if mi
 - [ ] Replaced `gemini-embedding-2-preview` and `text-embedding-004` → `gemini-embedding-2`
 - [ ] Removed retired `lyria-realtime-exp` / Live Music API (`BidiGenerateMusic` / `live.music.connect`, shut down December 15, 2026 with no rerouting), replaced `lyria-3-pro-preview`, and consider upgrading `lyria-3.5` (except image-to-music) → `lyria-4` (paid tier only)
 - [ ] Consider upgrading `gemini-3.5-transcribe` → `gemini-transcribe-1` (drop-in, 37% cheaper, up to 8h per request)
+- [ ] Consider upgrading `gemini-decision-1` → `gemini-decision-2` (requires removing `[0.01, 0.99]` `noul` assertions, auditing `score` `confidence`, and recalibrating thresholds; see *Migrate to Gemini Decision 2* below)
 
 ### Agent Updates
 
@@ -268,6 +270,17 @@ For full music generation, instrumental audio references, multi-turn editing, lo
 - [ ] Adopted multi-turn song and stem editing: keep `store=True` (default) on the Interactions API and pass `previous_interaction_id` across turns (or pass back the audio `Part` with its `thought_signature` on `generateContent`) for localized inpainting, left/right outpainting, lyric edits, and **single-stem edits** (one stem per call, up to ~5 min / 307s total)
 - [ ] Removed unsupported parameters (`[BLOCKS]`): omit `system_instruction`, `thinking_config` (`thinking_level` / `thinking_budget`), unsupported audio MIME types (such as `audio/l16`), Google Search grounding, tools, Batch API, Flex/Priority inference, context caching, and Live API calls
 - [ ] Raised HTTP client timeout to at least `300_000` ms (`300s`) (`[TUNE]`), and accounted for buffered streaming (`stream=True` returns once generation completes) and `usage_metadata` reporting `0` output tokens (flat per-song billing is unaffected; SynthID and C2PA metadata are embedded automatically)
+
+### Migrate to Gemini Decision 2 (`gemini-decision-2`)
+
+For full calibration details, request schemas, and examples, fetch the [Decisions API guide](https://aistudio.google.com/docs/decisions-api.md) (see `#calibration-migration`), [Gemini Decision 2 model page](https://aistudio.google.com/docs/models/gemini-decision-2.md), [Pricing](https://aistudio.google.com/docs/pricing#gemini-decision-2), and [Rate limits](https://aistudio.google.com/docs/rate-limits#gemini-decision-2).
+
+- [ ] Updated model name from `gemini-decision-1` to bare `gemini-decision-2` (no `models/` prefix; `gemini-decision-1` remains active with no shutdown date; Free tier available, Paid tier $0.10 / 1M input tokens, 0 output tokens, 262,144 input token limit, up to 1,000 questions per request; no Batch API, caching, Flex, or Priority inference)
+- [ ] Configured `v1beta` routing (`[BLOCKS]`): Initialize the client with `http_options={"api_version": "v1beta"}` (Python) or `{ apiVersion: "v1beta" }` / `{ httpOptions: { apiVersion: "v1beta" } }` (JS/TS)
+- [ ] Removed `[0.01, 0.99]` client assertions on `noul` (`[BLOCKS]`): `gemini-decision-2` returns yes/no probabilities across the full `[0, 1]` range (including values below `0.01` and above `0.99`, with `confidence` up to `1.0`)
+- [ ] Audited `score` `confidence` consumers (`[BLOCKS]` if code assumes `max(probabilities)`): `gemini-decision-2` returns spread-aware confidence from `0` to `1` reflecting how tightly predictions cluster around `score`. To read the highest single level probability, compute `max(score_answer.probabilities.values())` (Python) or `Math.max(...Object.values(scoreAnswer.probabilities))` (JS/TS)
+- [ ] Recalibrated thresholds per question type on labeled examples from your traffic (`[TUNE]`), weighing false positives against false negatives
+- [ ] Verified media `resolution` settings (`[BLOCKS]`): `"ultra_high"` applies to `image` blocks only; `"low"`, `"medium"`, and `"high"` apply to `video` and PDF `document` blocks (`"ultra_high"` returns HTTP `400`); omit `resolution` on `audio` blocks
 
 ---
 
