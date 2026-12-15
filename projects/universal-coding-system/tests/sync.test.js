@@ -400,6 +400,7 @@ test('filesystem security: Windows recovery accepts case-aliased journal parent 
     await mkdir(backupRoot, { recursive: true });
     await mkdir(stageRoot);
     await writeFile(path.join(backupRoot, 'a.txt'), 'old');
+    const previousManifest = await createSnapshot(backupRoot);
     const statePath = path.join(f.parent, '.destination.ucs-state.json');
     const aliasHistory = path.join(path.dirname(f.parent).toUpperCase(), path.basename(f.parent).toUpperCase(), path.basename(historyDir).toUpperCase());
     const aliasParent = path.join(path.dirname(f.parent).toUpperCase(), path.basename(f.parent).toUpperCase());
@@ -407,7 +408,7 @@ test('filesystem security: Windows recovery accepts case-aliased journal parent 
       schemaVersion: 1,
       backupRoot: path.join(aliasHistory, path.basename(backupRoot)),
       stageRoot: path.join(aliasParent, path.basename(stageRoot)),
-      phase: 'destination-backed-up'
+      phase: 'destination-backed-up', previousManifest
     }));
     const result = await syncDirectories({ sourceRoot: f.source, destinationRoot: f.destination, baseSnapshot: base });
     assert.equal(result.status, 'unchanged');
