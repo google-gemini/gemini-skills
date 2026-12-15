@@ -208,7 +208,7 @@ Upgrading from `gemini-3.5-transcribe-live` to `gemini-transcribe-live-1` is a d
 
 - [ ] **SDK & `v1beta` routing**: Use `google-genai >= 3.2.0` / `@google/genai >= 3.2.0` with `v1beta` explicitly configured on the client (`http_options={"api_version": "v1beta"}` / `{ httpOptions: { apiVersion: "v1beta" } }`).
 - [ ] **Model string**: Swap `gemini-3.5-transcribe-live` → `gemini-transcribe-live-1` (raw WebSockets: `models/gemini-transcribe-live-1`).
-- [ ] **Audio input & session limits**: Stream native 8 kHz (`audio/pcm;rate=8000`) or 16 kHz (`audio/pcm;rate=16000`) 16-bit little-endian PCM. Sessions support up to **10 minutes** of continuous streaming (reconnect to continue) and `131,072` input / `65,536` output tokens.
+- [ ] **Audio input & session limits**: Stream native 8 kHz (`audio/pcm;rate=8000`) or 16 kHz (`audio/pcm;rate=16000`) 16-bit little-endian PCM. Sessions support up to **10 minutes** of continuous streaming (reconnect to continue) and `32,768` input / `8,192` output tokens.
 - [ ] **Languages & custom vocabulary**: 88 languages with automatic language detection (`server_content.input_transcription.language_code` populated when available) and up to 1,000 terms in `custom_vocabulary`.
 - [ ] **SMART mode & multi-turn voice editing (`mode: "SMART"`)**:
   - Voice editing across turns is enabled by default; optional initial `source_text` (up to 64 KiB) in setup is automatically updated after each turn.
