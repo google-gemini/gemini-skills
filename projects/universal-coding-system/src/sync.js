@@ -269,18 +269,71 @@ async function recoverInterruptedSync(destinationRoot, stateFile, state) {
       throw new Error('Committed transaction destination does not match persisted state; manual recovery is required');
     }
   } else {
+    let backupInfo = null;
     try {
-      await lstat(backup);
+      backupInfo = await lstat(backup);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+
+    if (backupInfo) {
+      if (backupInfo.isSymbolicLink() || !backupInfo.isDirectory()) {
+        throw new Error('Interrupted sync backup is not a regular directory; manual recovery is required');
+      }
       const failed = path.join(parent, `.ucs-recovery-failed-${randomUUID()}`);
+      let destinationDisplaced = false;
       try {
+        const destinationInfo = await lstat(destinationRoot);
+        if (destinationInfo.isSymbolicLink() || !destinationInfo.isDirectory()) {
+          throw new Error('Interrupted sync destination is not a regular directory; manual recovery is required');
+        }
         await rename(destinationRoot, failed);
+        destinationDisplaced = true;
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
       }
-      await rename(backup, destinationRoot);
-      await rm(failed, { recursive: true, force: true });
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      try {
+        await rename(backup, destinationRoot);
+      } catch (restoreError) {
+        if (destinationDisplaced) {
+          try { await rename(failed, destinationRoot); }
+          catch (preserveError) {
+            throw new Error('Backup restoration failed and the displaced destination could not be restored', {
+              cause: new AggregateError([restoreError, preserveError])
+            });
+          }
+        }
+        throw restoreError;
+      }
+      if (destinationDisplaced) await rm(failed, { recursive: true, force: true });
+    } else {
+      // A missing backup is safe to clean only before the destination has been
+      // moved, and only when the old destination still matches the journaled
+      // pre-transaction manifest. All later/ambiguous states require manual
+      // intervention; never discard the only recovery record.
+      let destinationInfo;
+      try {
+        destinationInfo = await lstat(destinationRoot);
+      } catch (error) {
+        if (error.code === 'ENOENT') {
+          throw new Error('Interrupted sync backup and destination are both missing; manual recovery is required', { cause: error });
+        }
+        throw error;
+      }
+      const preBackupPhases = new Set(['staging', 'stage-verified']);
+      if (!preBackupPhases.has(journal.phase) || !journal.previousManifest) {
+        throw new Error('Interrupted sync backup is missing in an ambiguous transaction state; manual recovery is required');
+      }
+      assertSnapshot(journal.previousManifest, 'journal previousManifest');
+      if (destinationInfo.isSymbolicLink() || !destinationInfo.isDirectory()) {
+        throw new Error('Interrupted sync destination cannot be safely verified; manual recovery is required');
+      }
+      const actual = await createManifest(destinationRoot, {
+        maxFileBytes: journal.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES
+      });
+      if (!sameManifest(journal.previousManifest, actual)) {
+        throw new Error('Interrupted sync backup is missing and destination differs from the previous manifest; manual recovery is required');
+      }
     }
   }
   await rm(stage, { recursive: true, force: true });
@@ -348,6 +401,7 @@ async function syncDirectoriesUnlocked({
     // A process crash at any subsequent point leaves enough information to clean up.
     await atomicWriteJson(journalPath, {
       schemaVersion: 1, backupRoot, stageRoot, phase: 'staging',
+      previousManifest: destinationSnapshot, maxFileBytes,
       createdAt: new Date().toISOString()
     }, { label: 'journal-initial', onPhase: checkpoint });
     await checkpoint('journal-prepared');
@@ -378,15 +432,15 @@ async function syncDirectoriesUnlocked({
     const expected = { schemaVersion: 1, algorithm: 'sha256', entries: [...expectedEntries.values()].sort((a, b) => a.path.localeCompare(b.path)) };
     const stagedManifest = await createManifest(stageRoot, { maxFileBytes });
     if (!sameManifest(expected, stagedManifest)) throw new Error('Staging verification failed; destination was not changed');
-    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-verified' }, { label: 'journal-stage-verified', onPhase: checkpoint });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-verified', previousManifest: destinationSnapshot, maxFileBytes }, { label: 'journal-stage-verified', onPhase: checkpoint });
     await checkpoint('staging-ready');
     await rename(roots.destination, backupRoot);
     destinationMoved = true;
-    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'destination-backed-up' }, { label: 'journal-destination-backed-up', onPhase: checkpoint });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'destination-backed-up', previousManifest: destinationSnapshot, maxFileBytes }, { label: 'journal-destination-backed-up', onPhase: checkpoint });
     await checkpoint('destination-backed-up');
     await rename(stageRoot, roots.destination);
     stageInstalled = true;
-    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed' }, { label: 'journal-stage-installed', onPhase: checkpoint });
+    await atomicWriteJson(journalPath, { schemaVersion: 1, backupRoot, stageRoot, phase: 'stage-installed', previousManifest: destinationSnapshot, maxFileBytes }, { label: 'journal-stage-installed', onPhase: checkpoint });
     await checkpoint('stage-installed');
     const verifiedManifest = await createManifest(roots.destination, { maxFileBytes });
     if (!sameManifest(expected, verifiedManifest)) throw new Error('Post-sync verification failed');

@@ -60,3 +60,16 @@ Do not mark PR #5 Ready for Review until all 9 UCS CI matrix jobs on the latest 
 - The directory replacement sequence uses multiple renames; it is recoverable but does not guarantee uninterrupted directory visibility to concurrent readers.
 - File and state-handle syncing is implemented, but parent-directory fsync and power-loss durability are not certified on every filesystem.
 - Process-crash injection validates application-level recovery, not abrupt machine or storage failure.
+
+
+## Post-merge recovery hardening follow-up
+
+A follow-up regression set covers missing-backup ambiguity:
+
+- If both backup and destination are missing, recovery fails closed and preserves the journal and stage for manual inspection.
+- If the journal indicates stage installation but the backup is missing, recovery does not discard the uncommitted destination or journal.
+- Before the backup move, recovery may clean staging only when the destination matches the persisted pre-transaction manifest.
+- The previous destination manifest and file-size limit are persisted in every journal phase so recovery can validate the pre-backup state.
+- If restoration of a backup fails after the destination was displaced, recovery attempts to put the displaced destination back before returning an error.
+
+These checks improve application-level recovery safety. They do not provide power-loss durability or eliminate the documented concurrent-reader visibility gap.
