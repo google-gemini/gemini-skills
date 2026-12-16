@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['projects/universal-coding-system/**', '.github/workflows/ucs-ci.yml']
   push:
-    branches: [main, 'feat/ucs-v0.2.0', 'fix/ucs-v0.2.1-transaction-snapshot-hardening']
+    branches: [main, 'feat/ucs-v0.2.0', 'fix/ucs-v0.2.1-transaction-snapshot-hardening', 'security/aegis-agentic-ai-controls-2026-12-17']
     paths: ['projects/universal-coding-system/**', '.github/workflows/ucs-ci.yml']
   workflow_dispatch:
 permissions:
