@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generated_at": "2026-12-17",
-  "status": "draft-data-model-snapshot",
+  "status": "persistent-workspace-ui-implemented-bridge-pending",
   "repository": "eibethsgm-oss/gemini-skills",
   "target_branch": "feature/ucs-unified-workspace-v1",
   "base_branch": "main",
@@ -9,32 +9,37 @@
     "app_a": {
       "app_id": "6b1e634e256068919f1373a9",
       "branch": "feature/base44-github-integration",
-      "checkpoint": "6b22ddaa62c5f1e791671a45",
-      "commit": "20b8bbbb5653c50fcbd2fb697483ab38c1ba274e",
+      "checkpoint": "6b22e37f1724b05fea441a19",
+      "commit": "76d3039b56211a25a07456010679b442fefbd533",
       "files": {
-        "src/routes/index.jsx": "1f0722020d431e2dd614428692e064e7df0bdeda1db801dd98d1e7c80b4317d2",
-        "docs/UNIFIED-UCS-V1/SEO-AEO-GEO-STRATEGY.md": "17f1fc7a1815df8f63ae16899cb56c042fbf1b0d5929eefafa836c055d81a199"
+        "src/routes/index.jsx": "7302931b9c63296b0386f4f0ac71a9381828b377e15da7b18f848648256dcd4f",
+        "src/lib/workspace-plan.js": "f678db548513bd8b6c6b7df54f8cef68979758c1ddec1ce0117a592bdb2683ad",
+        "tests/ucs/workspace-plan.test.js": "21eeedd952478dd4d3be5b1b70ce902065ab609d0461b01050d921424acb7dc8",
+        "package.json": "48e51bd3d2a94f84af0370486a37abc8eca3991c29ec7787e56e08b475de76bc",
+        "base44/entities/WorkspaceProject.jsonc": "91c09edc1a11228b84e9aa965e3b6a1f2e8749fc2b81e38605c4de1b65f182c1",
+        "base44/entities/WorkspaceTask.jsonc": "112f95ead633a2f42b1a5bd4731a9c215fedc04c96814fb6c9361d6b9bba2d34"
       }
     },
     "app_b": {
       "app_id": "6b1e63051c36f9e080e18701",
       "branch": "feature/ucs-unified-workspace-v1",
-      "checkpoint": "6b22ddac3028b46a173b5927",
-      "commit": "4af55ea263a47c6d9a2d1134ab84ea66dc25071e",
+      "checkpoint": "6b22e23ad323b457d4bac384",
+      "commit": "5149537b7c457addc2b45fd0c87069da55c6d022",
       "files": {
-        "src/routes/index.jsx": "c70d2dbf40e981db857df3c74f9258d90a6a2ed04b4609709366a3e1b1ef8564"
+        "src/routes/index.jsx": "e7e9aaba52c95c76f39614f59ddafa114ce28b86f803d8ce81260eb5547f36bc",
+        "src/lib/task-contract.js": "66c055e327aca1adec1cfe8f03288619ee2849c78a3332de7095f2bcf8063214",
+        "tests/ucs/task-contract.test.js": "27843a668166c993300346563c6d0b35ad6ef1afe9c973da5fdca9f8b71e571c",
+        "package.json": "748528f4a1e2176380e33aa12b2ab91133231c6f434d53b721c2f2fa9a27bfe9",
+        "base44/entities/DevelopmentTask.jsonc": "7837d8d5cb96f1acee4b95c5fe6e577ef1616bfd2aac77c77b1a390cec64a157"
       }
     }
   },
   "limitations": [
-    "No automated two-way sync",
-    "No persistent data entities yet",
-    "No live App A/App B bridge",
-    "No provider write operations enabled",
-    "No merge or deployment performed",
-    "Entity schemas created with owner-scoped RLS; UI is not yet wired to persistence",
-    "Shared membership/service identity and append-only audit enforcement remain pending",
-    "Entity/RLS-specific automated tests have not yet been added"
+    "App A and App B persist records in separate databases; no task dispatch or callback bridge is implemented.",
+    "No atomic replay claim, durable outbox, retry/dead-letter processor, or reconciliation service exists.",
+    "Base44 GitHub connector is disconnected; this PR is a manual source snapshot/review integration.",
+    "No provider OAuth scopes or external write permissions have been changed.",
+    "No merge or production deployment has occurred for this follow-up branch."
   ],
   "data_models": {
     "app_a": {
