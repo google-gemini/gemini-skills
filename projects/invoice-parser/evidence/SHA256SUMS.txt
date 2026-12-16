@@ -1,4 +1,4 @@
-9eeaf7489e63d8216a6d14ead7b54554ee1e45ce23f2080beef65d248517814c  .github/workflows/invoice-parser-architecture.yml
+94d61dbc7d62235758cb986ce00adf9f92441974996c095cc8851ee222629b15  .github/workflows/invoice-parser-architecture.yml
 0fd6ea584139bfedba93d67ad1c3dbbe05b6611db7bb2353e3b377390627804e  .github/workflows/invoice-parser-ucs.yml
 fea16a704d1b4c3d576fd67957d3fe5dccb887d3902a03657910231063746ca8  projects/invoice-parser/contracts/invoice.schema.json
 277b30113044e0521a67039b669e33a4a1534aba1ee31240831c9f6166adf401  projects/invoice-parser/docs/ARCHITECTURE.md
