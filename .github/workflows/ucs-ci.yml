@@ -37,5 +37,9 @@ jobs:
         run: npm run lint
       - name: Regression tests
         run: npm test
+      - name: Aegis evidence utility syntax check
+        run: node --check src/security/audit-evidence.js
+      - name: Aegis evidence SHA-256 digests
+        run: node scripts/aegis-evidence-hash.js
       - name: Project validation
         run: npm run validate
