@@ -9,10 +9,10 @@
     "app_a": {
       "app_id": "6b1e634e256068919f1373a9",
       "branch": "feature/base44-github-integration",
-      "checkpoint": "6b22e238964a8d745d7aa88a",
-      "commit": "c7d6548fcc7c62845a07339df6dbe12e14fe1b91",
+      "checkpoint": "6b22e37f1724b05fea441a19",
+      "commit": "76d3039b56211a25a07456010679b442fefbd533",
       "files": {
-        "src/routes/index.jsx": "9013959961891dcf8eff3c393db38036b81aded10a3fa75ef3d0f0314bc116a2",
+        "src/routes/index.jsx": "7302931b9c63296b0386f4f0ac71a9381828b377e15da7b18f848648256dcd4f",
         "src/lib/workspace-plan.js": "f678db548513bd8b6c6b7df54f8cef68979758c1ddec1ce0117a592bdb2683ad",
         "tests/ucs/workspace-plan.test.js": "21eeedd952478dd4d3be5b1b70ce902065ab609d0461b01050d921424acb7dc8",
         "package.json": "48e51bd3d2a94f84af0370486a37abc8eca3991c29ec7787e56e08b475de76bc",
