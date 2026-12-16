@@ -29,10 +29,14 @@ export function canonicalJson(value) {
         throw new TypeError("Evidence data must contain plain JSON objects");
       }
       seen.add(input);
-      const result = {};
-      for (const key of Object.keys(input).sort()) {
-        if (input[key] === undefined) throw new TypeError("Undefined evidence values are not supported");
-        result[key] = normalize(input[key]);
+      const result = Object.create(null);
+      const ownKeys = Reflect.ownKeys(input);
+      if (ownKeys.some((key) => typeof key !== "string")) throw new TypeError("Evidence objects cannot contain symbol keys");
+      for (const key of ownKeys.sort()) {
+        const descriptor = Object.getOwnPropertyDescriptor(input, key);
+        if (!descriptor.enumerable || !("value" in descriptor)) throw new TypeError("Evidence objects must use enumerable data properties");
+        if (descriptor.value === undefined) throw new TypeError("Undefined evidence values are not supported");
+        result[key] = normalize(descriptor.value);
       }
       seen.delete(input);
       return result;
@@ -65,7 +69,7 @@ export function validateAuditEvent(event) {
 
   if (event.schema_version !== "1.0") errors.push("schema_version must be 1.0");
   if (typeof event.event_id !== "string" || !event.event_id) errors.push("event_id must be a non-empty string");
-  if (typeof event.occurred_at !== "string" || Number.isNaN(Date.parse(event.occurred_at))) errors.push("occurred_at must be an ISO date-time");
+  if (typeof event.occurred_at !== "string" || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(event.occurred_at) || Number.isNaN(Date.parse(event.occurred_at))) errors.push("occurred_at must be an ISO date-time");
   for (const key of ["session_id", "trace_id"]) if (typeof event[key] !== "string" || !event[key]) errors.push(`${key} must be a non-empty string`);
 
   const actor = event.actor;
@@ -76,16 +80,21 @@ export function validateAuditEvent(event) {
 
   if (!event.task || typeof event.task.task_id !== "string" || !event.task.task_id) errors.push("task.task_id is required");
   if (!event.task || typeof event.task.purpose !== "string" || !event.task.purpose) errors.push("task.purpose is required");
+  if (event.task?.context_refs !== undefined && (!Array.isArray(event.task.context_refs) || event.task.context_refs.some((x) => typeof x !== "string"))) errors.push("task.context_refs must be an array of strings");
+  if (event.task?.context_digest !== undefined && !HEX_256.test(event.task.context_digest)) errors.push("task.context_digest must be a SHA-256 hex digest");
 
   const action = event.action;
   if (!action || typeof action.type !== "string" || !action.type) errors.push("action.type is required");
   if (!action || typeof action.tool !== "string" || !action.tool) errors.push("action.tool is required");
   if (!action || typeof action.arguments_sha256 !== "string" || !HEX_256.test(action.arguments_sha256)) errors.push("action.arguments_sha256 must be a SHA-256 hex digest");
+  if (action?.result_sha256 !== undefined && !HEX_256.test(action.result_sha256)) errors.push("action.result_sha256 must be a SHA-256 hex digest");
+  if (action?.resource_refs !== undefined && (!Array.isArray(action.resource_refs) || action.resource_refs.some((x) => typeof x !== "string"))) errors.push("action.resource_refs must be an array of strings");
 
   const policy = event.policy;
   if (!policy || typeof policy.policy_id !== "string" || !policy.policy_id) errors.push("policy.policy_id is required");
   if (!policy || typeof policy.version !== "string" || !policy.version) errors.push("policy.version is required");
   if (!policy || !["allow", "deny", "sanitize", "approval_needed"].includes(policy.decision)) errors.push("policy.decision is invalid");
+  if (policy?.sanitized_arguments_sha256 !== undefined && !HEX_256.test(policy.sanitized_arguments_sha256)) errors.push("policy.sanitized_arguments_sha256 must be a SHA-256 hex digest");
 
   if (!event.evidence || typeof event.evidence.content_sha256 !== "string" || !HEX_256.test(event.evidence.content_sha256)) {
     errors.push("evidence.content_sha256 must be a SHA-256 hex digest");
@@ -115,7 +124,10 @@ export function verifyEvidenceChain(records) {
   let previousHash = null;
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index];
-    if (!record || record.previous_hash !== previousHash) {
+    if (!record || Object.keys(record).some((key) => !["event", "previous_hash", "record_hash"].includes(key)) || !["event", "previous_hash", "record_hash"].every((key) => Object.hasOwn(record, key))) {
+      return { valid: false, index, reason: "record envelope has missing or unknown fields" };
+    }
+    if (record.previous_hash !== previousHash) {
       return { valid: false, index, reason: "previous_hash does not match chain order" };
     }
     const validation = validateAuditEvent(record.event);
