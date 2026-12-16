@@ -344,7 +344,13 @@ config = types.LiveConnectConfig(
         target_language_code="es",
         echo_target_language=False,
     ),
-    system_instruction="Use formal Spanish (usted) and keep product names in English.",
+    system_instruction=types.Content(
+        parts=[
+            types.Part(
+                text="Use formal Spanish (usted) and keep product names in English."
+            )
+        ]
+    ),
     input_audio_transcription=types.AudioTranscriptionConfig(),
     output_audio_transcription=types.AudioTranscriptionConfig(),
 )
