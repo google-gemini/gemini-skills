@@ -1,6 +1,6 @@
 # InvoiceParser Test Plan
 
-Architecture-contract tests validate documents/schema only; they do not test a production parser.
+The original architecture-contract suite validates documents and schemas; it does not test a production PDF/OCR provider. It remains separate from the implementation suite.
 
 | Test ID | Requirement | Test | Expected |
 |---|---|---|---|
@@ -17,6 +17,8 @@ Architecture-contract tests validate documents/schema only; they do not test a p
 | TP-11 | IP-REC-01 | Verify recovery requirement | Persisted stage and verified resume |
 | TP-12 | IP-POST-01 | Verify posting boundary | Separate approval and idempotency |
 
-Implementation tests still required: parsing/locale/date; Decimal and tax boundaries; evidence mapping; symlink/TOCTOU and oversized input; malformed/encrypted/image-only PDFs; OCR timeout/resource limits; concurrent duplicate intake; nested log redaction/tenant isolation; crash at every stage; provider sandbox integration; cross-platform safe-open behavior.
+The implemented reference-core suite is registered in tests/TEST-REGISTER.md. It covers secure intake, synthetic page-text parsing, service classification, exact Decimal serialization, explicit tax/currency policy, local SQLite duplicate checks, redacted observability and review routing.
 
-Executed on commit `5b56209d5921215586ac18ae7594c1003d0f8835`: GitHub Actions run `49889299186` passed all 11 architecture-contract tests on Python 3.12. The two repository security regression workflows also passed on the same head SHA. Scope is architecture-contract validation only; no production parser, PDF/OCR, database, or provider integration tests have run.
+Still required: malformed/encrypted/image-only PDFs; OCR timeout/resource limits and sandbox; representative locale/date/layout corpus; concurrent production duplicate intake; tenant authorization; durable crash recovery; cross-platform safe-open; production evidence retention; independent accounting and security review.
+
+The earlier architecture-contract run 49889299186 passed 11 tests on Python 3.12. That result does not imply provider or production-parser coverage.
