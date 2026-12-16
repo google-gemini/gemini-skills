@@ -19,4 +19,4 @@ Architecture-contract tests validate documents/schema only; they do not test a p
 
 Implementation tests still required: parsing/locale/date; Decimal and tax boundaries; evidence mapping; symlink/TOCTOU and oversized input; malformed/encrypted/image-only PDFs; OCR timeout/resource limits; concurrent duplicate intake; nested log redaction/tenant isolation; crash at every stage; provider sandbox integration; cross-platform safe-open behavior.
 
-No tests are claimed passed in this plan. GitHub Actions runs only the architecture contract suite after branch publication.
+Executed on commit `5b56209d5921215586ac18ae7594c1003d0f8835`: GitHub Actions run `49889299186` passed all 11 architecture-contract tests on Python 3.12. The two repository security regression workflows also passed on the same head SHA. Scope is architecture-contract validation only; no production parser, PDF/OCR, database, or provider integration tests have run.

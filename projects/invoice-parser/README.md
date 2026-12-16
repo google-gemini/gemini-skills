@@ -38,7 +38,7 @@ InvoiceParser is a proposed accounting-document pipeline: secure PDF intake → 
 - [x] No InvoiceParser path or code-search result found on main.
 - [x] Dedicated feature branch created from inspected main.
 - [x] Architecture, contract, threat model, test plan and traceability drafted.
-- [ ] GitHub Actions contract tests executed.
+- [x] GitHub Actions architecture-contract tests executed (11/11 passed; run 49889299186).
 - [ ] Human architecture review.
 - [ ] Provider selection and production implementation: pending separate approval.
 

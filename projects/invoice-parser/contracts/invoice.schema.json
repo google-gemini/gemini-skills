@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/invoice-parser/v1/invoice.schema.json",
+  "$id": "urn:ibethsgm:invoice-parser:invoice:v1",
   "title": "InvoiceParser normalized result v1",
   "type": "object",
   "additionalProperties": false,
