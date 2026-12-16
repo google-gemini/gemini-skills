@@ -124,3 +124,17 @@ test("evidence envelope rejects uncommitted extra fields", () => {
   record.unhashed_metadata = "not covered by record_hash";
   assert.equal(verifyEvidenceChain([record]).valid, false);
 });
+
+test("sanitize and approval-needed decisions require their evidence payloads", () => {
+  const sanitized = event();
+  sanitized.policy.decision = "sanitize";
+  assert.equal(validateAuditEvent(sanitized).valid, false);
+  sanitized.policy.sanitized_arguments_sha256 = digest;
+  assert.equal(validateAuditEvent(sanitized).valid, true);
+
+  const gated = event();
+  gated.policy.decision = "approval_needed";
+  assert.equal(validateAuditEvent(gated).valid, false);
+  gated.approval = { approver_id: "reviewer-001", status: "pending" };
+  assert.equal(validateAuditEvent(gated).valid, true);
+});
