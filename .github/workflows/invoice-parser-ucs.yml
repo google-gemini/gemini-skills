@@ -1,0 +1,41 @@
+name: InvoiceParser UCS Integration
+on:
+  pull_request:
+    paths:
+      - 'projects/invoice-parser/**'
+      - 'projects/universal-coding-system/integrations/invoice-parser.json'
+      - '.github/workflows/invoice-parser-ucs.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'projects/invoice-parser/**'
+      - 'projects/universal-coding-system/integrations/invoice-parser.json'
+      - '.github/workflows/invoice-parser-ucs.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: invoice-parser-ucs-\${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: InvoiceParser / Python \${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: \${{ matrix.python-version }}
+      - name: Validate integration contract
+        run: python -m json.tool projects/universal-coding-system/integrations/invoice-parser.json >/dev/null
+      - name: Run tests
+        working-directory: projects/invoice-parser
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Verify SHA-256 manifest
+        run: sha256sum --check projects/invoice-parser/evidence/SHA256SUMS.txt
