@@ -1,0 +1,86 @@
+{
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "type": "string",
+      "description": "Execution UUID"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Task UUID"
+    },
+    "actor_id": {
+      "type": "string",
+      "description": "Executing user or agent"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "succeeded",
+        "failed",
+        "blocked",
+        "cancelled"
+      ],
+      "description": "Execution state"
+    },
+    "attempt": {
+      "type": "number",
+      "description": "Attempt number"
+    },
+    "started_at": {
+      "type": "string",
+      "description": "Start timestamp"
+    },
+    "completed_at": {
+      "type": "string",
+      "description": "Completion timestamp"
+    },
+    "result_summary": {
+      "type": "string",
+      "description": "Redacted result summary"
+    },
+    "error_code": {
+      "type": "string",
+      "description": "Stable error code"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "description": "Stable callback key"
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "state",
+    "attempt",
+    "idempotency_key"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "DevelopmentExecution"
+}
