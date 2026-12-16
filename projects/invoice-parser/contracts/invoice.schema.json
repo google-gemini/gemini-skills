@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/invoice-parser/v1/invoice.schema.json",
+  "title": "InvoiceParser normalized result v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "status", "source", "service", "invoice", "validation", "review_reasons"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "status": {"enum": ["ok", "needs_review", "failed"]},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["filename", "sha256", "size_bytes", "page_count", "extraction_method"],
+      "properties": {
+        "filename": {"type": "string", "minLength": 1, "maxLength": 255},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "size_bytes": {"type": "integer", "minimum": 1},
+        "page_count": {"type": "integer", "minimum": 0},
+        "extraction_method": {"type": "string", "minLength": 1}
+      }
+    },
+    "service": {
+      "type": "object", "additionalProperties": false,
+      "required": ["label", "confidence", "evidence"],
+      "properties": {
+        "label": {"enum": ["ibethsgm", "iroot_sgm", "memeebot", "unknown"]},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "invoice": {
+      "type": "object", "additionalProperties": false,
+      "required": ["invoice_number", "issue_date", "due_date", "currency", "supplier", "customer", "subtotal", "tax", "fees", "total", "payment_terms", "line_items"],
+      "properties": {
+        "invoice_number": {"$ref": "#/$defs/extracted_field"},
+        "issue_date": {"$ref": "#/$defs/extracted_field"},
+        "due_date": {"$ref": "#/$defs/extracted_field"},
+        "currency": {"$ref": "#/$defs/extracted_field"},
+        "supplier": {"$ref": "#/$defs/extracted_field"},
+        "customer": {"$ref": "#/$defs/extracted_field"},
+        "subtotal": {"$ref": "#/$defs/money"},
+        "tax": {"$ref": "#/$defs/money"},
+        "fees": {"$ref": "#/$defs/money"},
+        "total": {"$ref": "#/$defs/money"},
+        "payment_terms": {"$ref": "#/$defs/extracted_field"},
+        "line_items": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["description", "quantity", "unit_price", "amount", "evidence"],
+          "properties": {
+            "description": {"type": "string", "minLength": 1, "maxLength": 500},
+            "quantity": {"type": ["string", "null"], "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$"},
+            "unit_price": {"$ref": "#/$defs/money"},
+            "amount": {"$ref": "#/$defs/money"},
+            "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+          }
+        }}
+      }
+    },
+    "validation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["arithmetic", "duplicate_check", "issues"],
+      "properties": {
+        "arithmetic": {"enum": ["pass", "fail", "not_verifiable"]},
+        "duplicate_check": {"enum": ["clear", "possible_duplicate", "not_run"]},
+        "issues": {"type": "array", "items": {"type": "string", "maxLength": 200}}
+      }
+    },
+    "review_reasons": {"type": "array", "items": {"type": "string", "maxLength": 200}}
+  },
+  "$defs": {
+    "evidence": {"type": "object", "additionalProperties": false,
+      "required": ["page", "quote", "reason"],
+      "properties": {
+        "page": {"type": "integer", "minimum": 1},
+        "quote": {"type": "string", "maxLength": 160},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 160}
+      }
+    },
+    "extracted_field": {"type": "object", "additionalProperties": false,
+      "required": ["raw", "normalized", "confidence", "evidence"],
+      "properties": {
+        "raw": {"type": ["string", "null"], "maxLength": 500},
+        "normalized": {},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "money": {"type": ["string", "null"], "pattern": "^-?(?:0|[1-9][0-9]*)\\.[0-9]{2}$"}
+  }
+}
