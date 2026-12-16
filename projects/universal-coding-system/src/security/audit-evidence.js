@@ -57,6 +57,21 @@ export function validateAuditEvent(event) {
   }
   const required = ["schema_version", "event_id", "occurred_at", "session_id", "trace_id", "actor", "task", "action", "policy", "evidence"];
   for (const key of required) if (!(key in event)) errors.push(`missing required field: ${key}`);
+  const allowed = ["schema_version", "event_id", "occurred_at", "session_id", "trace_id", "actor", "task", "action", "policy", "approval", "evidence"];
+  for (const key of Object.keys(event)) if (!allowed.includes(key)) errors.push("unknown event field: " + key);
+  const allowedNested = {
+    actor: ["principal_id", "agent_id", "workload_id", "credential_ref", "credential_expires_at"],
+    task: ["task_id", "purpose", "context_refs", "context_digest"],
+    action: ["type", "tool", "arguments_sha256", "result_sha256", "resource_refs"],
+    policy: ["policy_id", "version", "decision", "rule_id", "reason_code", "sanitized_arguments_sha256"],
+    approval: ["approver_id", "status", "decision_at", "approval_ref"],
+    evidence: ["content_sha256", "storage_ref", "signature_ref", "retention_class"]
+  };
+  for (const [section, keys] of Object.entries(allowedNested)) {
+    if (event[section] && typeof event[section] === "object" && !Array.isArray(event[section])) {
+      for (const key of Object.keys(event[section])) if (!keys.includes(key)) errors.push("unknown " + section + " field: " + key);
+    }
+  }
 
   function inspect(value, path = "$") {
     if (!value || typeof value !== "object") return;
