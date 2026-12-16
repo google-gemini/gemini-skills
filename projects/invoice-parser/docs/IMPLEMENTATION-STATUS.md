@@ -15,7 +15,7 @@
 | IP-DUP-01 | Transactional SQLite unique source/business keys; missing keys/store errors are not clear | PP-05, PP-06 | TESTED (local SQLite only) |
 | IP-OBS-01 | Allowlisted events exclude invoice text and field values | PP-07, PP-08 | TESTED |
 | IP-REV-01 | Unknown, missing, warning, duplicate or failed validation routes to review | PP-02–PP-10 | TESTED |
-| IP-SEC-02 | PDF/OCR sandbox and resource isolation | Not implemented | BLOCKED — provider/runtime approval required |
+| IP-SEC-02 | Page/text output bounds are enforced; provider process sandbox is not implemented | LT-01, LT-02 | PARTIAL — sandbox approval required |
 | IP-SEC-03 | Provider output validation/adversarial corpus | Partial structural checks only | PARTIAL |
 | IP-SEC-05 | Tenant-scoped identity and evidence authorization | Not implemented | BLOCKED — identity/storage architecture required |
 | IP-REC-01 | Durable multi-stage job journal and restart recovery | Not implemented | BLOCKED — workflow store required |
@@ -32,4 +32,4 @@
 
 ## Production acceptance blockers
 
-Provider selection and sandboxing; jurisdiction/tax/rounding policy approval; currency scale registry; tenant identity and authorization; production duplicate/evidence storage; retention/deletion/legal hold; operational monitoring; recovery orchestration; representative redacted invoice corpus; independent security and accounting review.
+Provider selection and sandboxing; jurisdiction/tax/rounding policy approval; currency scale registry; tenant identity and authorization; production duplicate/evidence storage; retention/deletion/legal hold; operational monitoring; recovery orchestration; representative redacted invoice corpus; independent accounting and security review.
