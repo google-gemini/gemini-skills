@@ -88,3 +88,18 @@ test("approval-needed events retain a separate human approval record", () => {
   gated.approval.status = "auto-approved";
   assert.equal(validateAuditEvent(gated).valid, false);
 });
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+test("published JSON Schema declares the envelope and required security fields", () => {
+  const schemaPath = new URL("../schemas/agentic-audit-event.schema.json", import.meta.url);
+  const schema = JSON.parse(readFileSync(fileURLToPath(schemaPath), "utf8"));
+  assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.deepEqual(schema.required, ["event", "previous_hash", "record_hash"]);
+  assert.equal(schema.properties.event.additionalProperties, false);
+  assert.deepEqual(schema.properties.event.properties.policy.properties.decision.enum,
+    ["allow", "deny", "sanitize", "approval_needed"]);
+  assert.ok(schema.properties.event.required.includes("actor"));
+  assert.ok(schema.properties.event.required.includes("session_id"));
+});
