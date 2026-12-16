@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "description": "Stable UUID shared across systems"
+    },
+    "project_id": {
+      "type": "string",
+      "description": "WorkspaceProject record ID"
+    },
+    "title": {
+      "type": "string",
+      "description": "Task title"
+    },
+    "description": {
+      "type": "string",
+      "description": "Task description"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "planned",
+        "awaiting_approval",
+        "approved",
+        "queued",
+        "running",
+        "blocked",
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "description": "Task lifecycle"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Task priority"
+    },
+    "requested_by": {
+      "type": "string",
+      "description": "Requesting user ID"
+    },
+    "assigned_app": {
+      "type": "string",
+      "enum": [
+        "app_a",
+        "app_b",
+        "github",
+        "external"
+      ],
+      "description": "Assigned execution target"
+    },
+    "source_of_truth": {
+      "type": "string",
+      "description": "Authoritative system for this task domain"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "description": "Stable deduplication key"
+    },
+    "correlation_id": {
+      "type": "string",
+      "description": "Cross-system correlation ID"
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Acceptance criteria"
+    },
+    "version": {
+      "type": "number",
+      "description": "Optimistic concurrency version"
+    }
+  },
+  "required": [
+    "task_id",
+    "project_id",
+    "title",
+    "status",
+    "priority",
+    "requested_by",
+    "source_of_truth",
+    "idempotency_key",
+    "correlation_id",
+    "version"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "WorkspaceTask"
+}
