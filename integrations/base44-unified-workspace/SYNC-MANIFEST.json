@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-17",
+  "status": "draft-data-model-snapshot",
+  "repository": "eibethsgm-oss/gemini-skills",
+  "target_branch": "feature/ucs-unified-workspace-v1",
+  "base_branch": "main",
+  "base44_sources": {
+    "app_a": {
+      "app_id": "6b1e634e256068919f1373a9",
+      "branch": "feature/base44-github-integration",
+      "checkpoint": "6b22ddaa62c5f1e791671a45",
+      "commit": "20b8bbbb5653c50fcbd2fb697483ab38c1ba274e",
+      "files": {
+        "src/routes/index.jsx": "1f0722020d431e2dd614428692e064e7df0bdeda1db801dd98d1e7c80b4317d2",
+        "docs/UNIFIED-UCS-V1/SEO-AEO-GEO-STRATEGY.md": "17f1fc7a1815df8f63ae16899cb56c042fbf1b0d5929eefafa836c055d81a199"
+      }
+    },
+    "app_b": {
+      "app_id": "6b1e63051c36f9e080e18701",
+      "branch": "feature/ucs-unified-workspace-v1",
+      "checkpoint": "6b22ddac3028b46a173b5927",
+      "commit": "4af55ea263a47c6d9a2d1134ab84ea66dc25071e",
+      "files": {
+        "src/routes/index.jsx": "c70d2dbf40e981db857df3c74f9258d90a6a2ed04b4609709366a3e1b1ef8564"
+      }
+    }
+  },
+  "limitations": [
+    "No automated two-way sync",
+    "No persistent data entities yet",
+    "No live App A/App B bridge",
+    "No provider write operations enabled",
+    "No merge or deployment performed",
+    "Entity schemas created with owner-scoped RLS; UI is not yet wired to persistence",
+    "Shared membership/service identity and append-only audit enforcement remain pending",
+    "Entity/RLS-specific automated tests have not yet been added"
+  ],
+  "data_models": {
+    "app_a": {
+      "entities": [
+        "WorkspaceProject",
+        "WorkspaceTask",
+        "Execution",
+        "SystemConnection",
+        "SyncEvent",
+        "Approval",
+        "Evidence",
+        "AuditLog"
+      ],
+      "checkpoint": "6b22df1f064923bdc9fbfe3d",
+      "commit": "3c98560ed33fb2de491dd34e54611f840c3c57fe"
+    },
+    "app_b": {
+      "entities": [
+        "DevelopmentTask",
+        "DevelopmentExecution",
+        "TaskArtifact",
+        "InboundEventReceipt"
+      ],
+      "checkpoint": "6b22df21661a624a160b646f",
+      "commit": "1c727b41012bb12bc223e30def62395098835568"
+    }
+  }
+}

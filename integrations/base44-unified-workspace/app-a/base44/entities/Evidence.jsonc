@@ -1,0 +1,85 @@
+{
+  "type": "object",
+  "properties": {
+    "evidence_id": {
+      "type": "string",
+      "description": "Evidence UUID"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Related task UUID"
+    },
+    "execution_id": {
+      "type": "string",
+      "description": "Related execution UUID"
+    },
+    "evidence_type": {
+      "type": "string",
+      "description": "Evidence category"
+    },
+    "artifact_uri": {
+      "type": "string",
+      "description": "Access-controlled artifact URI"
+    },
+    "sha256": {
+      "type": "string",
+      "description": "SHA-256 digest"
+    },
+    "collected_at": {
+      "type": "string",
+      "description": "Collection timestamp"
+    },
+    "collected_by": {
+      "type": "string",
+      "description": "Collector identity"
+    },
+    "verification_state": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "verified",
+        "failed",
+        "not_applicable"
+      ],
+      "description": "Hash verification state"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Non-sensitive evidence notes"
+    }
+  },
+  "required": [
+    "evidence_id",
+    "task_id",
+    "evidence_type",
+    "collected_at",
+    "collected_by",
+    "verification_state"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "Evidence"
+}

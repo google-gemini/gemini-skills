@@ -1,0 +1,77 @@
+{
+  "type": "object",
+  "properties": {
+    "artifact_id": {
+      "type": "string",
+      "description": "Artifact UUID"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Task UUID"
+    },
+    "execution_id": {
+      "type": "string",
+      "description": "Execution UUID"
+    },
+    "artifact_uri": {
+      "type": "string",
+      "description": "Access-controlled artifact URI"
+    },
+    "artifact_type": {
+      "type": "string",
+      "description": "Artifact category"
+    },
+    "sha256": {
+      "type": "string",
+      "description": "SHA-256 digest"
+    },
+    "created_at": {
+      "type": "string",
+      "description": "Creation timestamp"
+    },
+    "verification_state": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "verified",
+        "failed"
+      ],
+      "description": "Verification state"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "task_id",
+    "artifact_uri",
+    "artifact_type",
+    "sha256",
+    "created_at",
+    "verification_state"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "TaskArtifact"
+}
