@@ -1,0 +1,99 @@
+{
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "description": "Stable task UUID from App A"
+    },
+    "correlation_id": {
+      "type": "string",
+      "description": "Cross-system correlation ID"
+    },
+    "project_id": {
+      "type": "string",
+      "description": "Project reference"
+    },
+    "title": {
+      "type": "string",
+      "description": "Task title"
+    },
+    "description": {
+      "type": "string",
+      "description": "Task description"
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Acceptance criteria"
+    },
+    "allowed_operations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Signed capability grant"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "received",
+        "queued",
+        "running",
+        "blocked",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "expired"
+      ],
+      "description": "Execution task state"
+    },
+    "expires_at": {
+      "type": "string",
+      "description": "Dispatch expiry timestamp"
+    },
+    "source_event_id": {
+      "type": "string",
+      "description": "App A event UUID"
+    },
+    "contract_version": {
+      "type": "string",
+      "description": "Event contract version"
+    }
+  },
+  "required": [
+    "task_id",
+    "correlation_id",
+    "title",
+    "status",
+    "source_event_id",
+    "contract_version"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "DevelopmentTask"
+}
