@@ -12,8 +12,13 @@ The `gemini-api` CLI exposes every Gemini API resource as a shell subcommand. Co
 ## Install and auth
 
 ```sh
-# macOS / Linux (set GEMINI_VERSION=<tag> to pin a release)
-curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash
+# macOS / Linux: pin GEMINI_VERSION to a reviewed release tag.
+# Download first; inspect the script and verify any checksum/signature published
+# by the upstream release before executing it. Do not pipe network content to a shell.
+curl -fsSLo install.sh https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh
+less install.sh
+# After review and any available upstream integrity verification:
+GEMINI_VERSION=<reviewed-tag> bash ./install.sh
 ```
 
 Credentials resolve in order (first match wins): `--api-key` / `--access-token` flags, `GEMINI_API_KEY` / `GEMINI_ACCESS_TOKEN` env vars, the OS keychain, then `~/.config/gemini-api/config.yaml`.
@@ -147,3 +152,7 @@ cat build.log | gemini-api generate "Extract unique compiler errors." --stdin --
 ```
 
 Full CLI reference: [aistudio.google.com/docs/cli.md](https://aistudio.google.com/docs/cli.md); docs index: [llms.txt](https://aistudio.google.com/llms.txt).
+
+## Security controls
+
+See [SECURITY.md](SECURITY.md) for mandatory secure-use requirements for this skill.

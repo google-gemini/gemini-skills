@@ -1,0 +1,45 @@
+name: UCS CI
+on:
+  pull_request:
+    paths: ['projects/universal-coding-system/**', '.github/workflows/ucs-ci.yml']
+  push:
+    branches: [main, 'feat/ucs-v0.2.0', 'fix/ucs-v0.2.1-transaction-snapshot-hardening', 'security/aegis-agentic-ai-controls-2026-12-17']
+    paths: ['projects/universal-coding-system/**', '.github/workflows/ucs-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ucs-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: UCS / ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['20', '22', '24']
+    defaults:
+      run:
+        working-directory: projects/universal-coding-system
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Runtime and filesystem diagnostics
+        run: >-
+          node -p "JSON.stringify({ platform: process.platform, node: process.version, tmpdir: require('node:os').tmpdir() })"
+      - name: Syntax checks
+        run: npm run lint
+      - name: Regression tests
+        run: npm test
+      - name: Aegis evidence utility syntax check
+        run: node --check src/security/audit-evidence.js
+      - name: Aegis evidence SHA-256 digests
+        run: node scripts/aegis-evidence-hash.js
+      - name: Project validation
+        run: npm run validate

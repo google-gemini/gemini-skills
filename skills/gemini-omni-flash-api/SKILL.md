@@ -413,3 +413,7 @@ Gemini Omni 1.2 Flash binds uploaded images and videos to their roles using **na
 * **Starting and ending keyframes (`--first-frame` + `--last-frame`, up to `10s`)**: Upload the start image first and the end image second, e.g., `"Use the first image as the starting frame and the second image as the final frame, smoothly transitioning from day to night."` (Pass the same image twice for a seamless loop: `"Use this image as both the starting frame and the final frame."`)
 * **Multiple reference images (`--image`)**: Upload up to several reference images and refer to them clearly by order or visual content, e.g., `"A studio fashion sequence: the woman from the first image holds the leather bag from the second image while walking across the set shown in the third image. Use the given images as character, prop, and environment references rather than literal starting frames."`
 * **Combined image + video references in R2V (`--image` + `--video-reference`)**: Upload the reference image(s) and reference video(s) and describe each asset's role directly, e.g., `"The violinist shown in the reference image performs on a dimly lit stage using the bow movement and camera framing from the reference video."`
+
+## Security controls
+
+See [SECURITY.md](SECURITY.md) for mandatory secure-use requirements for this skill.

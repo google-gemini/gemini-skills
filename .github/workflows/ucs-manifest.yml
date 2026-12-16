@@ -1,0 +1,30 @@
+name: UCS Sync Manifest
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 2 * * 1'
+  push:
+    branches: [main]
+    paths: ['projects/universal-coding-system/**']
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/universal-coding-system
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node src/cli.js manifest . > ucs-manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ucs-sync-manifest
+          path: projects/universal-coding-system/ucs-manifest.json
+          if-no-files-found: error
+          retention-days: 30

@@ -535,3 +535,7 @@ This index contains links to all documentation pages in `.md` format. Use web fe
 ## Supported Languages
 
 `gemini-4-live` and `gemini-4-live-translate` support 70+ languages (including English, Spanish, French, German, Italian, Portuguese, Chinese, Japanese, Korean, Hindi, Arabic, Russian, and more), and `gemini-transcribe-live-1` supports 88 languages with automatic language detection (`server_content.input_transcription.language_code`). Native audio models automatically detect and switch languages.
+
+## Security controls
+
+See [SECURITY.md](SECURITY.md) for mandatory secure-use requirements for this skill.
