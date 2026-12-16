@@ -1,0 +1,77 @@
+{
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": "string",
+      "description": "Provider identifier"
+    },
+    "app_id": {
+      "type": "string",
+      "description": "Owning app ID"
+    },
+    "connection_state": {
+      "type": "string",
+      "enum": [
+        "disconnected",
+        "pending_consent",
+        "connected",
+        "degraded",
+        "revoked",
+        "error"
+      ],
+      "description": "Connection status"
+    },
+    "granted_scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Verified OAuth scopes"
+    },
+    "capability_manifest": {
+      "type": "object",
+      "description": "Declared read/write capabilities and limits"
+    },
+    "last_verified_at": {
+      "type": "string",
+      "description": "Last verified timestamp"
+    },
+    "owner_user_id": {
+      "type": "string",
+      "description": "Connection owner user ID"
+    }
+  },
+  "required": [
+    "provider",
+    "app_id",
+    "connection_state",
+    "granted_scopes",
+    "owner_user_id"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "SystemConnection"
+}
