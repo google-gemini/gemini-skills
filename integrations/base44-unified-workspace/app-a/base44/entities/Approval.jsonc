@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "properties": {
+    "approval_id": {
+      "type": "string",
+      "description": "Approval UUID"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Related task UUID"
+    },
+    "action": {
+      "type": "string",
+      "description": "Action requiring approval"
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Risk rating"
+    },
+    "requested_by": {
+      "type": "string",
+      "description": "Requester user ID"
+    },
+    "approver_id": {
+      "type": "string",
+      "description": "Approver user ID"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "expired",
+        "revoked"
+      ],
+      "description": "Approval state"
+    },
+    "decision_reason": {
+      "type": "string",
+      "description": "Decision rationale"
+    },
+    "decided_at": {
+      "type": "string",
+      "description": "Decision timestamp"
+    },
+    "policy_version": {
+      "type": "string",
+      "description": "Policy version"
+    }
+  },
+  "required": [
+    "approval_id",
+    "task_id",
+    "action",
+    "risk_level",
+    "requested_by",
+    "state",
+    "policy_version"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "Approval"
+}
