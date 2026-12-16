@@ -1,0 +1,20 @@
+test_hashes_and_stages_same_pdf_bytes (test_intake.SecureIntakeTests.test_hashes_and_stages_same_pdf_bytes) ... ok
+test_rejects_file_over_limit (test_intake.SecureIntakeTests.test_rejects_file_over_limit) ... ok
+test_rejects_non_pdf_content (test_intake.SecureIntakeTests.test_rejects_non_pdf_content) ... ok
+test_rejects_symlink_input (test_intake.SecureIntakeTests.test_rejects_symlink_input) ... ok
+test_arithmetic_mismatch_fails_to_review (test_pipeline.PipelineTests.test_arithmetic_mismatch_fails_to_review) ... ok
+test_conflicting_service_markers_fail_to_review (test_pipeline.PipelineTests.test_conflicting_service_markers_fail_to_review) ... ok
+test_currency_scale_mismatch_fails_closed (test_pipeline.PipelineTests.test_currency_scale_mismatch_fails_closed) ... ok
+test_duplicate_store_returns_possible_duplicate_on_second_intake (test_pipeline.PipelineTests.test_duplicate_store_returns_possible_duplicate_on_second_intake) ... ok
+test_extraction_warning_requires_review (test_pipeline.PipelineTests.test_extraction_warning_requires_review) ... ok
+test_extractor_failure_is_stable_and_does_not_leak_exception (test_pipeline.PipelineTests.test_extractor_failure_is_stable_and_does_not_leak_exception) ... ok
+test_financial_policy_missing_fails_closed (test_pipeline.PipelineTests.test_financial_policy_missing_fails_closed) ... ok
+test_missing_duplicate_keys_are_not_run_not_clear (test_pipeline.PipelineTests.test_missing_duplicate_keys_are_not_run_not_clear) ... ok
+test_observability_does_not_emit_invoice_values_or_text (test_pipeline.PipelineTests.test_observability_does_not_emit_invoice_values_or_text) ... ok
+test_successful_fixture_uses_exact_decimal_strings (test_pipeline.PipelineTests.test_successful_fixture_uses_exact_decimal_strings) ... ok
+test_unknown_service_fails_to_review (test_pipeline.PipelineTests.test_unknown_service_fails_to_review) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.051s
+
+OK
