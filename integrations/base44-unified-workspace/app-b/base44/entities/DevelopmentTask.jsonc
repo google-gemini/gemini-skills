@@ -3,7 +3,7 @@
   "properties": {
     "task_id": {
       "type": "string",
-      "description": "Stable task UUID from App A"
+      "description": "Stable task UUID from the Control Hub"
     },
     "correlation_id": {
       "type": "string",
@@ -20,6 +20,29 @@
     "description": {
       "type": "string",
       "description": "Task description"
+    },
+    "lane": {
+      "type": "string",
+      "enum": [
+        "SEO",
+        "AEO",
+        "GEO"
+      ],
+      "description": "Workstream lane"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Task priority"
+    },
+    "assigned_to": {
+      "type": "string",
+      "description": "Assigned person or agent label"
     },
     "acceptance_criteria": {
       "type": "array",
@@ -55,7 +78,7 @@
     },
     "source_event_id": {
       "type": "string",
-      "description": "App A event UUID"
+      "description": "App A event UUID; local tasks use their own creation event UUID"
     },
     "contract_version": {
       "type": "string",
@@ -66,6 +89,8 @@
     "task_id",
     "correlation_id",
     "title",
+    "lane",
+    "priority",
     "status",
     "source_event_id",
     "contract_version"
@@ -94,6 +119,5 @@
     "delete": {
       "created_by_id": "{{user.id}}"
     }
-  },
-  "name": "DevelopmentTask"
+  }
 }
