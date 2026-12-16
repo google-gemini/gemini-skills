@@ -1,45 +1,26 @@
-# InvoiceParser — Architecture Baseline
+# UCS InvoiceParser module
 
-**Status:** Design only; no production implementation or posting/payment authorization.  
-**Baseline:** `main` at `11a406cf3d9b92f08e6ec2d10b42dfe2b185f965`.
+**Implementation:** provider-neutral core v0.1.0  
+**Integration:** Universal Coding System (projects/universal-coding-system)  
+**Runtime:** Python 3.11+; standard library only
 
-InvoiceParser is a proposed accounting-document pipeline: secure PDF intake → native text/OCR extraction → service classification → evidence-backed field parsing → duplicate detection → exact arithmetic validation → human review and redacted observability.
+This package implements the InvoiceParser core as an optional UCS integration: descriptor-relative PDF intake, SHA-256 fingerprinting of the exact bytes staged, page-aware service classification and field extraction, exact Decimal arithmetic, a transactional SQLite duplicate registry, review routing, and allowlisted observability.
 
-## Scope
-- Provider-neutral PDF/OCR ports; no provider selected or integrated.
-- Service labels: `ibethsgm`, `iroot_sgm`, `memeebot`, `unknown`.
-- Exact monetary arithmetic using Python `Decimal`; JSON/storage boundaries use canonical decimal strings, never float.
-- Every extracted field carries confidence and page-level evidence.
-- Unknown, ambiguous, incomplete, duplicate-possible, or arithmetic-invalid results fail closed to review.
-- Posting, payment, tax filing, ERP and bank integrations are out of scope.
+## Runtime boundary
 
-## Seven stages
-1. Intake: authenticate, limit bytes/pages, validate PDF signature, securely open once, stage immutable bytes, compute SHA-256.
-2. Extraction: sandboxed native PDF/OCR adapters preserve page boundaries and warnings.
-3. Classification: conflicting service markers become UNKNOWN with evidence.
-4. Parsing: typed values, confidence and evidence; never invent absent values.
-5. Duplicate detection: source hash and normalized business keys; unavailable store is `not_run`, not `clear`.
-6. Validation: Decimal arithmetic with explicit currency scale, tax inclusion, discounts and rounding policy.
-7. Review/observability: human review for uncertainty; allowlisted events without raw invoice values or secrets.
+- PDF/OCR extraction is an injected PdfTextExtractor adapter. No provider is selected or bundled; an approved adapter must be sandboxed before production use.
+- RuleBasedFieldParser is a baseline demonstrator, not a universal invoice-layout parser. Unknown or incomplete data routes to needs_review.
+- SQLite duplicate storage is a local reference adapter. Production deployment requires an approved transactional store with tenant isolation, retention, backup and access controls.
+- Arithmetic passes only when tax mode (exclusive), currency scale, subtotal, tax, fees and total are explicitly supplied and consistent. The default is unknown, which fails closed to review.
+- UCS inventories this source as Python data. It does not import, evaluate, execute, compile or dynamically load the package during discovery or synchronization.
+- No posting, payment, tax filing, ERP, bank or external provider action is implemented.
 
-## Design decisions
-- Ports/adapters isolate vendors from domain logic.
-- Hash and stage the same descriptor-backed bytes; require O_NOFOLLOW and fstat regular-file verification.
-- No money value is serialized as binary float.
-- Parsing success is not accounting approval.
-- Telemetry is allowlisted and redacted before persistence.
-- Provider output and document text are untrusted data, never instructions.
+## Test
 
-## Layout
-`contracts/` versioned JSON schemas; `docs/` architecture/data/threat/traceability; `tests/` contract tests and test plan; `evidence/` baseline and hash manifest; `src/` reserved for a separately approved implementation phase.
+    PYTHONPATH=src python -m unittest discover -s tests -v
 
-## Acceptance state
-- [x] Repository and original main tree inspected read-only.
-- [x] No InvoiceParser path or code-search result found on main.
-- [x] Dedicated feature branch created from inspected main.
-- [x] Architecture, contract, threat model, test plan and traceability drafted.
-- [x] GitHub Actions architecture-contract tests executed (11/11 passed; run 49889299186).
-- [ ] Human architecture review.
-- [ ] Provider selection and production implementation: pending separate approval.
+## Adapter contract
 
-See [Architecture](docs/ARCHITECTURE.md), [Data Contracts](docs/DATA-CONTRACTS.md), [Threat Model](docs/THREAT-MODEL.md), [Test Plan](tests/TEST-PLAN.md), and [Traceability](docs/TRACEABILITY.md).
+Implement PdfTextExtractor.extract(staged_pdf) -> (page_texts, method, warnings). The adapter receives only the privately staged file, must enforce CPU/memory/time/page limits, and must return one text string per page. Treat all extracted text and provider output as untrusted data.
+
+See docs/IMPLEMENTATION-STATUS.md, docs/UCS-INTEGRATION.md, tests/TEST-REGISTER.md, and evidence/ for implementation status, boundaries, tests and integrity evidence.
