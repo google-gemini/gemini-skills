@@ -1,0 +1,128 @@
+import { createHash } from "node:crypto";
+
+const FORBIDDEN_REASONING_KEYS = new Set([
+  "chain_of_thought",
+  "hidden_chain_of_thought",
+  "scratchpad",
+  "internal_reasoning",
+  "model_internal_reasoning"
+]);
+
+const HEX_256 = /^[a-f0-9]{64}$/;
+
+export function canonicalJson(value) {
+  const seen = new Set();
+  function normalize(input) {
+    if (input === null || typeof input === "string" || typeof input === "boolean") return input;
+    if (typeof input === "number" && Number.isFinite(input)) return input;
+    if (Array.isArray(input)) {
+      if (seen.has(input)) throw new TypeError("Circular evidence data is not supported");
+      seen.add(input);
+      const result = input.map(normalize);
+      seen.delete(input);
+      return result;
+    }
+    if (typeof input === "object") {
+      if (seen.has(input)) throw new TypeError("Circular evidence data is not supported");
+      const prototype = Object.getPrototypeOf(input);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new TypeError("Evidence data must contain plain JSON objects");
+      }
+      seen.add(input);
+      const result = {};
+      for (const key of Object.keys(input).sort()) {
+        if (input[key] === undefined) throw new TypeError("Undefined evidence values are not supported");
+        result[key] = normalize(input[key]);
+      }
+      seen.delete(input);
+      return result;
+    }
+    throw new TypeError("Evidence data must be JSON-compatible");
+  }
+  return JSON.stringify(normalize(value));
+}
+
+export function sha256Json(value) {
+  return createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
+}
+
+export function validateAuditEvent(event) {
+  const errors = [];
+  if (!event || typeof event !== "object" || Array.isArray(event)) {
+    return { valid: false, errors: ["event must be an object"] };
+  }
+  const required = ["schema_version", "event_id", "occurred_at", "session_id", "trace_id", "actor", "task", "action", "policy", "evidence"];
+  for (const key of required) if (!(key in event)) errors.push(`missing required field: ${key}`);
+
+  function inspect(value, path = "$") {
+    if (!value || typeof value !== "object") return;
+    for (const [key, child] of Object.entries(value)) {
+      if (FORBIDDEN_REASONING_KEYS.has(key.toLowerCase())) errors.push(`forbidden raw reasoning field: ${path}.${key}`);
+      inspect(child, `${path}.${key}`);
+    }
+  }
+  inspect(event);
+
+  if (event.schema_version !== "1.0") errors.push("schema_version must be 1.0");
+  if (typeof event.event_id !== "string" || !event.event_id) errors.push("event_id must be a non-empty string");
+  if (typeof event.occurred_at !== "string" || Number.isNaN(Date.parse(event.occurred_at))) errors.push("occurred_at must be an ISO date-time");
+  for (const key of ["session_id", "trace_id"]) if (typeof event[key] !== "string" || !event[key]) errors.push(`${key} must be a non-empty string`);
+
+  const actor = event.actor;
+  if (!actor || typeof actor !== "object") errors.push("actor must be an object");
+  else for (const key of ["principal_id", "agent_id", "workload_id"]) {
+    if (typeof actor[key] !== "string" || !actor[key]) errors.push(`actor.${key} must be a non-empty string`);
+  }
+
+  if (!event.task || typeof event.task.task_id !== "string" || !event.task.task_id) errors.push("task.task_id is required");
+  if (!event.task || typeof event.task.purpose !== "string" || !event.task.purpose) errors.push("task.purpose is required");
+
+  const action = event.action;
+  if (!action || typeof action.type !== "string" || !action.type) errors.push("action.type is required");
+  if (!action || typeof action.tool !== "string" || !action.tool) errors.push("action.tool is required");
+  if (!action || typeof action.arguments_sha256 !== "string" || !HEX_256.test(action.arguments_sha256)) errors.push("action.arguments_sha256 must be a SHA-256 hex digest");
+
+  const policy = event.policy;
+  if (!policy || typeof policy.policy_id !== "string" || !policy.policy_id) errors.push("policy.policy_id is required");
+  if (!policy || typeof policy.version !== "string" || !policy.version) errors.push("policy.version is required");
+  if (!policy || !["allow", "deny", "sanitize", "approval_needed"].includes(policy.decision)) errors.push("policy.decision is invalid");
+
+  if (!event.evidence || typeof event.evidence.content_sha256 !== "string" || !HEX_256.test(event.evidence.content_sha256)) {
+    errors.push("evidence.content_sha256 must be a SHA-256 hex digest");
+  }
+  if (event.approval !== undefined) {
+    const approval = event.approval;
+    if (!approval || typeof approval !== "object" || typeof approval.approver_id !== "string" || !approval.approver_id ||
+        !["approved", "rejected", "pending", "not_required"].includes(approval.status)) {
+      errors.push("approval must include approver_id and a valid status");
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+export function sealAuditEvent(event, previousHash = null) {
+  const validation = validateAuditEvent(event);
+  if (!validation.valid) throw new TypeError(validation.errors.join("; "));
+  if (previousHash !== null && (typeof previousHash !== "string" || !HEX_256.test(previousHash))) {
+    throw new TypeError("previousHash must be null or a SHA-256 hex digest");
+  }
+  const payload = { event, previous_hash: previousHash };
+  return { ...payload, record_hash: sha256Json(payload) };
+}
+
+export function verifyEvidenceChain(records) {
+  if (!Array.isArray(records)) return { valid: false, index: 0, reason: "records must be an array" };
+  let previousHash = null;
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    if (!record || record.previous_hash !== previousHash) {
+      return { valid: false, index, reason: "previous_hash does not match chain order" };
+    }
+    const validation = validateAuditEvent(record.event);
+    if (!validation.valid) return { valid: false, index, reason: validation.errors.join("; ") };
+    const expected = sha256Json({ event: record.event, previous_hash: record.previous_hash });
+    if (record.record_hash !== expected) return { valid: false, index, reason: "record_hash mismatch" };
+    previousHash = record.record_hash;
+  }
+  return { valid: true, count: records.length, head_hash: previousHash };
+}
