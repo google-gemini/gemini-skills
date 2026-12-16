@@ -13,7 +13,7 @@ const lanes = [
 const systemStates = [
   { name: "Base44 A", role: "Control & Integration Hub", state: "Persistent data enabled", tone: "bg-emerald-500" },
   { name: "Base44 B", role: "Development Workspace", state: "Separate store · bridge pending", tone: "bg-amber-500" },
-  { name: "GitHub", role: "Repository · PR · CI", state: "Draft PR #9 · app connector not linked", tone: "bg-amber-500" },
+  { name: "GitHub", role: "Repository · PR · CI", state: "Draft PR #10 · Base44 connector disconnected", tone: "bg-amber-500" },
   { name: "Other systems", role: "Notion · Dropbox · CRM", state: "Not connected", tone: "bg-slate-400" },
 ];
 
