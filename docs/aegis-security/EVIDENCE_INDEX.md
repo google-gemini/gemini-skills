@@ -30,7 +30,7 @@ The test suite includes AEG-T-001 through AEG-T-013, including explicit rejectio
 - UCS CI run: [#121](https://github.com/eibethsgm-oss/gemini-skills/actions/runs/49868088772).
 - Security regression: [run 49868088871](https://github.com/eibethsgm-oss/gemini-skills/actions/runs/49868088871) — success.
 - Security regression tests: [run 49868088823](https://github.com/eibethsgm-oss/gemini-skills/actions/runs/49868088823) — success.
-- UCS CI status at evidence capture: Ubuntu Node 20/22/24 and Windows Node 20 passed (4/9); Windows Node 22/24 remained in progress; macOS Node 20/22/24 remained queued. Matrix is therefore **PARTIAL**, not fully passed.
+- UCS CI status at evidence capture: Ubuntu Node 20/22/24 and Windows Node 20/22/24 passed (6/9); macOS Node 20/22/24 remained queued. Matrix is therefore **PARTIAL**, not fully passed.
 - Ubuntu Node 22 full test output: 71 tests, 70 passed, 0 failed, 1 skipped (platform-specific Windows path-alias test).
 - SHA-256 values from the UCS CI Ubuntu Node 22 job:
   - `src/security/audit-evidence.js`: `a84831ea6940074158dcb225cf49fb858520ba10249e8e60500feadef087224b`
