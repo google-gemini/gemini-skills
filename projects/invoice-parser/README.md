@@ -4,7 +4,7 @@
 **Integration:** Universal Coding System (projects/universal-coding-system)  
 **Runtime:** Python 3.11+; standard library only
 
-This is a provider-neutral reference implementation; there is no production PDF/OCR implementation or approved provider yet. This package implements the InvoiceParser core as an optional UCS integration: descriptor-relative PDF intake, SHA-256 fingerprinting of the exact bytes staged, page-aware service classification and field extraction, exact Decimal arithmetic, a transactional SQLite duplicate registry, review routing, and allowlisted observability.
+This is a provider-neutral reference implementation; there is no production implementation or approved PDF/OCR provider yet. This package implements the InvoiceParser core as an optional UCS integration: descriptor-relative PDF intake, SHA-256 fingerprinting of the exact bytes staged, page-aware service classification and field extraction, exact Decimal arithmetic, a transactional SQLite duplicate registry, review routing, and allowlisted observability.
 
 ## Runtime boundary
 
