@@ -1,4 +1,4 @@
-# Universal Coding System (UCS) v0.2.0
+# Universal Coding System (UCS) v0.2.1
 
 UCS is a secure, adapter-oriented toolkit for multi-language source discovery, structural validation, heuristic security scanning, and SHA-256 synchronization planning.
 
@@ -6,7 +6,7 @@ UCS is a secure, adapter-oriented toolkit for multi-language source discovery, s
 
 ## Requirements
 - Node.js 20+
-- No runtime dependencies
+- No runtime dependencies for the UCS core
 
 ## Quick start
 ```bash
@@ -26,7 +26,10 @@ node src/cli.js manifest .
 - Security scanner: heuristic checks for likely credentials and risky dynamic execution.
 - Sync engine: three-way SHA-256 reconciliation, versioned base snapshots, fail-closed conflict detection, staged directory replacement, retained rollback history, and post-sync verification.
 - Sync manifest: SHA-256 content inventory and add/modify/remove comparison.
-- CLI: `detect`, `validate`, `security`, and `manifest`.
+- CLI: detect, validate, security, and manifest.
+
+## Optional InvoiceParser integration
+The provider-neutral Python InvoiceParser module lives in `../invoice-parser/` and is registered at `integrations/invoice-parser.json`. UCS treats it as source data for inventory, security scanning and manifests only. Discovery and synchronization do not import or execute Python code. PDF/OCR providers, production storage, tenant authorization, tax policy, crash recovery, posting and payment remain separately approved capabilities; see the InvoiceParser implementation-status and UCS-integration documents.
 
 ## Security boundaries
 - Discovered files are treated as data; no eval, shell, compiler, or plugin execution.
@@ -61,4 +64,4 @@ if (result.status === 'conflict') {
 const rollback = await rollbackSync({ destinationRoot: './destination' });
 ```
 
-The first sync requires a trusted `baseSnapshot`. Subsequent syncs use the persisted base snapshot and version state. See [SYNC-ENGINE.md](./SYNC-ENGINE.md) for merge rules, transaction details, recovery behavior and limitations. The state file and retained history are stored beside the destination directory. Keep these files protected and backed up with the destination. The engine handles local directories only; remote providers and distributed transactions are not implemented.
+The first sync requires a trusted baseSnapshot. Subsequent syncs use the persisted base snapshot and version state. See [SYNC-ENGINE.md](./SYNC-ENGINE.md) for merge rules, transaction details, recovery behavior and limitations. The state file and retained history are stored beside the destination directory. Keep these files protected and backed up with the destination. The engine handles local directories only; remote providers and distributed transactions are not implemented.
