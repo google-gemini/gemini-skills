@@ -1,0 +1,101 @@
+{
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "type": "string",
+      "description": "Execution UUID"
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Related task UUID"
+    },
+    "target_system": {
+      "type": "string",
+      "description": "Execution target"
+    },
+    "operation": {
+      "type": "string",
+      "description": "Requested operation"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "succeeded",
+        "failed",
+        "blocked",
+        "cancelled",
+        "dead_letter"
+      ],
+      "description": "Execution state"
+    },
+    "attempt": {
+      "type": "number",
+      "description": "Attempt number"
+    },
+    "started_at": {
+      "type": "string",
+      "description": "ISO-8601 start time"
+    },
+    "completed_at": {
+      "type": "string",
+      "description": "ISO-8601 completion time"
+    },
+    "external_reference": {
+      "type": "string",
+      "description": "Provider reference"
+    },
+    "result_summary": {
+      "type": "string",
+      "description": "Redacted result summary"
+    },
+    "error_code": {
+      "type": "string",
+      "description": "Stable error code"
+    },
+    "retry_after": {
+      "type": "string",
+      "description": "ISO-8601 retry time"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "description": "Stable operation key"
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "target_system",
+    "operation",
+    "state",
+    "attempt",
+    "idempotency_key"
+  ],
+  "rls": {
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  },
+  "name": "Execution"
+}
