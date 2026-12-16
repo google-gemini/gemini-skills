@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eibethsgm-oss.github.io/gemini-skills/schemas/agentic-audit-event.schema.json",
+  "title": "Agentic AI Audit Evidence Envelope",
+  "description": "Structured execution, identity, policy and approval evidence. Deliberately excludes raw model hidden reasoning.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event", "previous_hash", "record_hash"],
+  "properties": {
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "event_id", "occurred_at", "session_id", "trace_id", "actor", "task", "action", "policy", "evidence"],
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "event_id": { "type": "string", "minLength": 1 },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "session_id": { "type": "string", "minLength": 1 },
+        "trace_id": { "type": "string", "minLength": 1 },
+        "actor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["principal_id", "agent_id", "workload_id"],
+          "properties": {
+            "principal_id": { "type": "string", "minLength": 1 },
+            "agent_id": { "type": "string", "minLength": 1 },
+            "workload_id": { "type": "string", "minLength": 1 },
+            "credential_ref": { "type": "string" },
+            "credential_expires_at": { "type": "string", "format": "date-time" }
+          }
+        },
+        "task": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["task_id", "purpose"],
+          "properties": {
+            "task_id": { "type": "string", "minLength": 1 },
+            "purpose": { "type": "string", "minLength": 1 },
+            "context_refs": { "type": "array", "items": { "type": "string" } },
+            "context_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        },
+        "action": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "tool", "arguments_sha256"],
+          "properties": {
+            "type": { "type": "string", "minLength": 1 },
+            "tool": { "type": "string", "minLength": 1 },
+            "arguments_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "result_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "resource_refs": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["policy_id", "version", "decision"],
+          "properties": {
+            "policy_id": { "type": "string", "minLength": 1 },
+            "version": { "type": "string", "minLength": 1 },
+            "decision": { "enum": ["allow", "deny", "sanitize", "approval_needed"] },
+            "rule_id": { "type": "string" },
+            "reason_code": { "type": "string" },
+            "sanitized_arguments_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        },
+        "approval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["approver_id", "status"],
+          "properties": {
+            "approver_id": { "type": "string", "minLength": 1 },
+            "status": { "enum": ["approved", "rejected", "pending", "not_required"] },
+            "decision_at": { "type": "string", "format": "date-time" },
+            "approval_ref": { "type": "string" }
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["content_sha256"],
+          "properties": {
+            "content_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "storage_ref": { "type": "string" },
+            "signature_ref": { "type": "string" },
+            "retention_class": { "type": "string" }
+          }
+        }
+      }
+    },
+    "previous_hash": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "record_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}
