@@ -110,6 +110,8 @@ export function validateAuditEvent(event) {
   if (!policy || typeof policy.version !== "string" || !policy.version) errors.push("policy.version is required");
   if (!policy || !["allow", "deny", "sanitize", "approval_needed"].includes(policy.decision)) errors.push("policy.decision is invalid");
   if (policy?.sanitized_arguments_sha256 !== undefined && !HEX_256.test(policy.sanitized_arguments_sha256)) errors.push("policy.sanitized_arguments_sha256 must be a SHA-256 hex digest");
+  if (policy?.decision === "sanitize" && !HEX_256.test(policy.sanitized_arguments_sha256 ?? "")) errors.push("sanitize decisions require policy.sanitized_arguments_sha256");
+  if (policy?.decision === "approval_needed" && !event.approval) errors.push("approval_needed decisions require a separate human approval record");
 
   if (!event.evidence || typeof event.evidence.content_sha256 !== "string" || !HEX_256.test(event.evidence.content_sha256)) {
     errors.push("evidence.content_sha256 must be a SHA-256 hex digest");
