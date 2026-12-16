@@ -15,11 +15,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: invoice-parser-ucs-\${{ github.workflow }}-\${{ github.ref }}
+  group: invoice-parser-ucs-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   tests:
-    name: InvoiceParser / Python \${{ matrix.python-version }}
+    name: InvoiceParser / Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: \${{ matrix.python-version }}
+          python-version: ${{ matrix.python-version }}
       - name: Validate integration contract
         run: python -m json.tool projects/universal-coding-system/integrations/invoice-parser.json >/dev/null
       - name: Run tests
