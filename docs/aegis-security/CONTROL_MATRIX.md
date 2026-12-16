@@ -60,6 +60,9 @@ The envelope includes `previous_hash` and `record_hash`. Hash chaining makes cha
 | AEG-T-007 | AEG-EVID-01 | Detect reordering and missing predecessor links. |
 | AEG-T-008 | AEG-EVID-01 | Reject non-JSON and circular evidence values. |
 | AEG-T-009 | AEG-HITL-01 | Validate a pending human approval record and reject invalid states. |
+| AEG-T-010 | AEG-EVID-01 | Assert the published JSON Schema envelope and required security fields. |
+| AEG-T-011 | AEG-PRIV-01 | Reject unknown event fields to keep the validator aligned with the strict schema. |
+| AEG-T-012 | AEG-EVID-01 / AEG-PRIV-01 | Reject accessors, preserve prototype-like keys safely, and reject unhashed envelope metadata. |
 
 Run from `projects/universal-coding-system`:
 
