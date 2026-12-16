@@ -87,7 +87,17 @@
             "retention_class": { "type": "string" }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "policy": { "properties": { "decision": { "const": "sanitize" } }, "required": ["decision"] } }, "required": ["policy"] },
+          "then": { "properties": { "policy": { "required": ["sanitized_arguments_sha256"] } } }
+        },
+        {
+          "if": { "properties": { "policy": { "properties": { "decision": { "const": "approval_needed" } }, "required": ["decision"] } }, "required": ["policy"] },
+          "then": { "required": ["approval"] }
+        }
+      ]
     },
     "previous_hash": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
     "record_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
