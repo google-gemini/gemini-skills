@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "generated_at": "2026-12-17",
-  "status": "draft-source-snapshot",
+  "status": "draft-data-model-snapshot",
   "repository": "eibethsgm-oss/gemini-skills",
   "target_branch": "feature/ucs-unified-workspace-v1",
   "base_branch": "main",
@@ -31,6 +31,35 @@
     "No persistent data entities yet",
     "No live App A/App B bridge",
     "No provider write operations enabled",
-    "No merge or deployment performed"
-  ]
+    "No merge or deployment performed",
+    "Entity schemas created with owner-scoped RLS; UI is not yet wired to persistence",
+    "Shared membership/service identity and append-only audit enforcement remain pending",
+    "Entity/RLS-specific automated tests have not yet been added"
+  ],
+  "data_models": {
+    "app_a": {
+      "entities": [
+        "WorkspaceProject",
+        "WorkspaceTask",
+        "Execution",
+        "SystemConnection",
+        "SyncEvent",
+        "Approval",
+        "Evidence",
+        "AuditLog"
+      ],
+      "checkpoint": "6b22df1f064923bdc9fbfe3d",
+      "commit": "3c98560ed33fb2de491dd34e54611f840c3c57fe"
+    },
+    "app_b": {
+      "entities": [
+        "DevelopmentTask",
+        "DevelopmentExecution",
+        "TaskArtifact",
+        "InboundEventReceipt"
+      ],
+      "checkpoint": "6b22df21661a624a160b646f",
+      "commit": "1c727b41012bb12bc223e30def62395098835568"
+    }
+  }
 }
