@@ -25,7 +25,7 @@
 - Syntax check: `node --check src/security/audit-evidence.js`.
 - CI workflow: `UCS CI`; push trigger includes this dedicated feature branch.
 - Validated source commit: `755b7a589f90f779425e9a078f0906b78a5b91c0`.
-- UCS CI run: [#126](https://github.com/eibethsgm-oss/gemini-skills/actions/runs/49867730665).
+- UCS CI run: [#118](https://github.com/eibethsgm-oss/gemini-skills/actions/runs/49867730665).
 - Security regression: [run 49867730688](https://github.com/eibethsgm-oss/gemini-skills/actions/runs/49867730688) — success.
 - Security regression tests: [run 49867730668](https://github.com/eibethsgm-oss/gemini-skills/actions/runs/49867730668) — success.
 - UCS CI status at evidence capture: Ubuntu Node 20/22/24 and Windows Node 20/22/24 passed (6/9); macOS Node 20/22/24 remained queued. Matrix is therefore **PARTIAL**, not fully passed.
