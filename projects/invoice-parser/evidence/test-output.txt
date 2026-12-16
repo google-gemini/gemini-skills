@@ -2,6 +2,8 @@ test_hashes_and_stages_same_pdf_bytes (test_intake.SecureIntakeTests.test_hashes
 test_rejects_file_over_limit (test_intake.SecureIntakeTests.test_rejects_file_over_limit) ... ok
 test_rejects_non_pdf_content (test_intake.SecureIntakeTests.test_rejects_non_pdf_content) ... ok
 test_rejects_symlink_input (test_intake.SecureIntakeTests.test_rejects_symlink_input) ... ok
+test_extracted_text_limit_is_enforced (test_limits.ExtractionLimitTests.test_extracted_text_limit_is_enforced) ... ok
+test_page_limit_is_enforced (test_limits.ExtractionLimitTests.test_page_limit_is_enforced) ... ok
 test_arithmetic_mismatch_fails_to_review (test_pipeline.PipelineTests.test_arithmetic_mismatch_fails_to_review) ... ok
 test_conflicting_service_markers_fail_to_review (test_pipeline.PipelineTests.test_conflicting_service_markers_fail_to_review) ... ok
 test_currency_scale_mismatch_fails_closed (test_pipeline.PipelineTests.test_currency_scale_mismatch_fails_closed) ... ok
@@ -15,6 +17,6 @@ test_successful_fixture_uses_exact_decimal_strings (test_pipeline.PipelineTests.
 test_unknown_service_fails_to_review (test_pipeline.PipelineTests.test_unknown_service_fails_to_review) ... ok
 
 ----------------------------------------------------------------------
-Ran 15 tests in 0.051s
+Ran 17 tests in 0.055s
 
 OK
