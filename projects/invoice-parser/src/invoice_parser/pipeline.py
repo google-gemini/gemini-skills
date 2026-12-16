@@ -173,15 +173,20 @@ class InvoiceParser:
                  duplicate_checker: DuplicateChecker | None = None,
                  sink: ObservableSink | None = None, max_bytes: int = 25 * 1024 * 1024,
                  minimum_confidence: float = 0.75, tax_mode: str = "unknown",
-                 currency_scales: dict[str, int] | None = None):
+                 currency_scales: dict[str, int] | None = None, max_pages: int = 200,
+                 max_extracted_chars: int = 5_000_000):
         if not 0 <= minimum_confidence <= 1:
             raise ValueError("minimum_confidence must be between 0 and 1")
+        if max_pages < 1 or max_extracted_chars < 1:
+            raise ValueError("extraction limits must be positive")
         self.extractor = extractor
         self.staging_dir = Path(staging_dir)
         self.intake = SecurePdfIntake(max_bytes=max_bytes)
         self.duplicate_checker = duplicate_checker
         self.sink = sink or InMemoryObservableSink()
         self.minimum_confidence = minimum_confidence
+        self.max_pages = max_pages
+        self.max_extracted_chars = max_extracted_chars
         self.classifier = ServiceClassifier()
         self.field_parser = RuleBasedFieldParser()
         self.validator = InvoiceValidator(tax_mode=tax_mode, currency_scales=currency_scales)
@@ -195,12 +200,20 @@ class InvoiceParser:
                 pages, method, warnings = self.extractor.extract(staged.path)
                 if not pages or any(not isinstance(page, str) for page in pages):
                     return self._failed(events, "extraction_invalid_result")
+                if len(pages) > self.max_pages:
+                    return self._failed(events, "page_limit_exceeded")
+                if sum(len(page) for page in pages) > self.max_extracted_chars:
+                    return self._failed(events, "extracted_text_limit_exceeded")
+                if not isinstance(method, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", method):
+                    return self._failed(events, "extraction_method_invalid")
                 source = replace(staged.source, page_count=len(pages), extraction_method=method)
                 self._emit(events, "invoice.text_extracted", page_count=len(pages), method=method,
                            warning_count=len(warnings))
                 service = self.classifier.classify(pages)
                 invoice = self.field_parser.parse(pages)
                 duplicate = self.duplicate_checker.check_and_record(source, invoice) if self.duplicate_checker else "not_run"
+                if duplicate not in {"clear", "possible_duplicate", "not_run"}:
+                    duplicate = "not_run"
                 validation = self.validator.validate(invoice, duplicate)
                 reasons: list[str] = []
                 if service.label is ServiceLabel.UNKNOWN:
