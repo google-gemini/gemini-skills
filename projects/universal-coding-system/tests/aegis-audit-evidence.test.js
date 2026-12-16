@@ -103,3 +103,24 @@ test("published JSON Schema declares the envelope and required security fields",
   assert.ok(schema.properties.event.required.includes("actor"));
   assert.ok(schema.properties.event.required.includes("session_id"));
 });
+
+test("unknown event fields are rejected to keep the schema and validator aligned", () => {
+  const unsafe = event();
+  unsafe.unreviewed_extension = true;
+  assert.equal(validateAuditEvent(unsafe).valid, false);
+});
+
+test("canonical JSON rejects accessors and safely preserves prototype-like keys", () => {
+  const accessor = {};
+  Object.defineProperty(accessor, "secret", { enumerable: true, get() { throw new Error("must not execute"); } });
+  assert.throws(() => canonicalJson(accessor), /data properties/);
+  const protoKey = JSON.parse('{"__proto__":{"polluted":true},"safe":1}');
+  assert.match(canonicalJson(protoKey), /"__proto__"/);
+  assert.equal({}.polluted, undefined);
+});
+
+test("evidence envelope rejects uncommitted extra fields", () => {
+  const record = sealAuditEvent(event());
+  record.unhashed_metadata = "not covered by record_hash";
+  assert.equal(verifyEvidenceChain([record]).valid, false);
+});
