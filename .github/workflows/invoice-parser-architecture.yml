@@ -30,4 +30,4 @@ jobs:
         with:
           python-version: '3.12'
       - name: Architecture contract tests
-        run: python -m unittest discover -s projects/invoice-parser/tests -v
+        run: python -m unittest discover -s projects/invoice-parser/tests -p 'test_architecture_contract.py' -v
