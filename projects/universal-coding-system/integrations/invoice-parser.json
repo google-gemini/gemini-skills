@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "module": "invoice-parser",
+  "ucs_project": "projects/universal-coding-system",
+  "source_project": "projects/invoice-parser",
+  "runtime": "python>=3.11",
+  "discovery_mode": "inventory_only",
+  "automatic_execution": false,
+  "provider_adapter": "injected_and_approval_required",
+  "posting_enabled": false,
+  "payment_enabled": false,
+  "requirements": [
+    "IP-SEC-01", "IP-DATA-01", "IP-EVID-01", "IP-CLASS-01",
+    "IP-DUP-01", "IP-VAL-01", "IP-OBS-01", "IP-REV-01"
+  ]
+}
