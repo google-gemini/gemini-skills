@@ -1,72 +1,141 @@
 # Gemini Live API Migration & Upgrading Reference
 
-Step-by-step checklists and protocol deltas for migrating legacy Live API models (Gemini 2.0, 2.5, 3.1, 3.5 Live Translate, 3.5 Transcribe Live, and 3.8 Live) to **Gemini 4 Live** (`gemini-4-live`), **Gemini 4 Live Translate** (`gemini-4-live-translate`), and **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`).
+Step-by-step checklists and protocol deltas for migrating legacy Live API models (`2.0`, `2.5`, `3.1`, `3.5`, `3.8`) and `BidiGenerateContent` / `gemini-4-live` integrations to **Gemini Live 1** (`gemini-live-1`), **Gemini Live Duplex 1** (`gemini-live-duplex-1`), and the **Live Interactions API** (`v1beta`, WebRTC and WebSocket), alongside `gemini-4-live` (Free tier / history seeding), `gemini-4-live-translate`, and `gemini-transcribe-live-1`.
 
-For full hosted documentation, fetch:
-- [Gemini 4 Live Model Card & Migration Guide](https://aistudio.google.com/docs/models/gemini-4-live.md) (`#migrating`)
-- [Gemini 4 Live Translate Model Card & Migration Guide](https://aistudio.google.com/docs/models/gemini-4-live-translate.md) (`#migrating`)
-- [Gemini Transcribe Live 1 Model Card](https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md) and [Live Transcription Guide](https://aistudio.google.com/docs/live-api/live-transcribe.md)
-- [Thinking in the Live API Guide](https://aistudio.google.com/docs/live-api/thinking.md)
+Canonical docs:
+- [Live API Overview](https://aistudio.google.com/docs/live-api.md) · [Live Interactions API](https://aistudio.google.com/docs/live-api/live-interactions.md) · [Gemini Live Duplex Guide](https://aistudio.google.com/docs/live-api/duplex.md)
+- [Gemini Live 1 Model Card](https://aistudio.google.com/docs/models/gemini-live-1.md) · [Gemini Live Duplex 1 Model Card](https://aistudio.google.com/docs/models/gemini-live-duplex-1.md)
+- [Gemini 4 Live Model Card](https://aistudio.google.com/docs/models/gemini-4-live.md) · [Gemini 4 Live Translate Model Card](https://aistudio.google.com/docs/models/gemini-4-live-translate.md) · [Gemini Transcribe Live 1 Model Card](https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md)
 
 ---
 
-## 1. Model Replacements
+## 1. Model Replacements & Routing
 
-`gemini-4-live` unifies **both** `gemini-3.8-live` and `gemini-3.8-live-extended-thinking` on a single endpoint—select fast default mode or deeper background reasoning mode via `thinking_level`. `gemini-4-live-translate` replaces `gemini-3.5-live-translate-preview`, and `gemini-transcribe-live-1` is the GA drop-in upgrade for `gemini-3.5-transcribe-live`.
-
-| Legacy Model | Replacement | Notes |
+| Legacy / Existing Model | Recommended Target | Notes |
 | :--- | :--- | :--- |
-| `gemini-3.8-live` | `gemini-4-live` | Omit `thinking_level` or set `MINIMAL` for fast default mode (>3x faster Time to First Audio) |
-| `gemini-3.8-live-extended-thinking` | `gemini-4-live` | Set `thinking_level` to `LOW`, `MEDIUM`, or `HIGH` for background reasoning |
-| `gemini-3.5-live-translate-preview` | `gemini-4-live-translate` | Drop-in swap (~2x faster translation start in <2s, improved speaker echo handling) |
-| `gemini-3.5-transcribe-live` | `gemini-transcribe-live-1` | Drop-in swap (`gemini-3.5-transcribe-live` remains available as previous generation): lower turn-taking latency, native 8 kHz & 16 kHz PCM, 88 languages, up to 1,000 `custom_vocabulary` terms, and SMART multi-turn voice editing |
-| `gemini-3.1-flash-live-preview` | `gemini-4-live` | Upgrades to unified Gemini 4 Live (default async tool calling & full-session client content) |
-| `gemini-2.5-flash-native-audio-preview-12-2025` | `gemini-4-live` | Upgrades to Gemini 4 Live native audio dialogue |
-| `gemini-live-2.5-flash-preview` / `gemini-2.0-flash-live-001` | `gemini-4-live` | Deprecated preview models |
+| `gemini-3.8-live` | **`gemini-live-1`** | Production default (Live Interactions WebRTC/WS or `BidiGenerateContent` WS; Paid tier). Use `gemini-4-live` only if Free tier or history seeding is required. |
+| `gemini-3.8-live-extended-thinking` | **`gemini-live-1`** | Set `thinking_level` to `"low"`/`"medium"`/`"high"` on Live Interactions or `"LOW"`/`"MEDIUM"`/`"HIGH"` on `BidiGenerateContent`. Use `gemini-4-live` only if Free tier or history seeding is required. |
+| `gemini-3.1-flash-live-preview` | **`gemini-live-1`** | Production default (or `gemini-4-live` only for Free tier or history seeding). |
+| `gemini-2.5-flash-native-audio-preview-12-2025` | **`gemini-live-1`** | Preview shutting down March 31, 2027 (or `gemini-4-live` only for Free tier or history seeding). |
+| `gemini-live-2.5-flash-preview`, `gemini-2.0-flash-live-001` | **`gemini-live-1`** | Shut down (or `gemini-4-live` only for Free tier or history seeding). |
+| `gemini-4-live` *(Stable — no shutdown date)* | **`gemini-live-1`** *(or stay on `gemini-4-live`)* | Upgrade for Live Interactions WebRTC/WS and 95% implicit caching discount. **Stay on `gemini-4-live`** for Free tier access, conversation history seeding (`setup.history_config` / `role: "model"` turns), or existing `BidiGenerateContent` integrations staying on `gemini-4-live`. |
+| `gemini-3.5-live-translate-preview` | **`gemini-4-live-translate`** | Drop-in swap on `BidiGenerateContent` (~2x faster translation start in `<2s`, improved echo handling). |
+| `gemini-3.5-transcribe-live` | **`gemini-transcribe-live-1`** | Drop-in swap on `BidiGenerateContent` (`gemini-3.5-transcribe-live` remains available as previous generation). |
+| *(Full-duplex overlapping AV peer)* | **`gemini-live-duplex-1`** *(Stable)* | Live Interactions (`v1beta`) only—WebRTC recommended; **no** `BidiGenerateContent`. Paid tier only (Day-1 caps: 10 / 25 / 50 concurrent sessions). Do not use in always-on apps. |
 
 ---
 
-## 2. Migrating to Gemini 4 Live — Fast Default Mode (`gemini-4-live`)
+## 2. Migrating to Gemini Live 1 (`gemini-live-1`) & Live Interactions (`v1beta`)
 
-Use `gemini-4-live` with `thinking_level` omitted or set to `"minimal"` (`MINIMAL`) for the lowest latency (>3x faster Time to First Audio than `gemini-3.8-live`) and standard `turn_complete` lifecycle.
+Choose **Live Interactions API (`v1beta` WebRTC or WebSocket)** as the default for new production apps and browser/mobile clients. Keep **`BidiGenerateContent` (`v1beta` WebSocket)** for third-party voice partner integrations, native 8 kHz telephony, `proactive_video: true`, or minimal-change upgrades of existing `ai.live.connect` codebases.
 
-### Migration Checklist (`gemini-3.8-live` / `3.1` / `2.5` / `2.0` → `gemini-4-live`)
+### Checklist (`legacy` / `gemini-4-live` → `gemini-live-1`)
 
-- [ ] **SDK & `v1beta` routing**: Upgrade to `google-genai >= 3.2.0` (Python) or `@google/genai >= 3.2.0` (JS/TS). SDKs `>= 3.0.0` default to `v1`, while the Live API (`BidiGenerateContent`), Ephemeral Tokens (`POST /v1beta/auth_tokens`), and Voices API (`GET /v1beta/voices`) require `v1beta` (omitting it returns `404` on WebSocket connect). Always pin `v1beta` at the **client** level (`genai.Client(http_options=...)`) rather than inside `LiveConnectConfig(http_options=...)` so code works consistently across both Python 3.10 (`google-genai 2.33.0`, where `LiveConnectConfig.http_options` raises `ValueError`) and Python 3.11+ (`google-genai >= 3.x`):
-  - Python: `client = genai.Client(http_options={"api_version": "v1beta"})`
-  - JS/TS: `const ai = new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } });`
-- [ ] **Model string**: Update your model string to `gemini-4-live`.
-- [ ] **Thinking configuration**: Omit `thinking_level` (or set `thinking_level="minimal"` / `MINIMAL`) for fast default mode. Remove any legacy `thinking_budget` (not supported) and do not pass `XHIGH` (not supported).
-- [ ] **Asynchronous function calling**: Async execution (`behavior: NON_BLOCKING`) is the default function calling mode. In fast default (`MINIMAL`) mode, explicit synchronous `behavior: BLOCKING` declarations and function response scheduling (`SILENT`, `WHEN_IDLE`, `INTERRUPT`) remain supported.
-- [ ] **Client content updates**: `send_client_content` is supported throughout the entire session lifecycle with explicit roles (`user` or `model`). Setting `turn_complete=true` unconditionally interrupts active model generation. If you send content without `turn_complete`, the server waits for subsequent messages before responding.
-- [ ] **Proactive audio**: Permanently enabled. Remove `proactive_audio: false` (setting it returns an error).
-- [ ] **Affective dialogue**: Removed from the API. Remove any `enable_affective_dialog` configurations from your code.
-- [ ] **Turn coverage**: Defaults to `TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO`. Video frames are sent to the model by default, so only send frames when needed to manage context and cost.
-- [ ] **Response modalities & tools**: Audio is the supported response modality (`response_modalities=["AUDIO"]`); enable `output_audio_transcription` for text transcripts. Context window is 128K input (`131,072`) / 64K output (`65,536`). Google Maps, Code Execution, and URL Context are not supported (`google_search` and custom `function_declarations` are supported).
+- [ ] **Upgrade SDKs & pin `v1beta`**: Require `google-genai >= 3.7.0` (Python) or `@google/genai >= 3.7.0` (TypeScript/JavaScript) with `api_version="v1beta"` / `apiVersion: "v1beta"` (`http_options={"api_version": "v1beta"}` / `{ httpOptions: { apiVersion: "v1beta" } }`). Versions `>= 3.7.0` work at runtime with Python dicts / untyped JS objects; full TypeScript and typed Python Live Interactions schemas require the latest SDK release. Omitting `v1beta` returns `404`.
+- [ ] **Verify access, storage & retention**: `gemini-live-1` requires a **Paid-tier** Gemini API key (including Google AI Studio) and requires **`"store": false`** on all Live Interactions calls. Active in-memory session state lasts up to **24 h from creation**, expires after **1 h with no connected client**, and does not survive host task restarts (disconnected sessions cannot be resumed past 1 h). Stay on `gemini-4-live` for Free tier or conversation history seeding; `BidiGenerateContent` ZDR users should avoid `SessionResumptionConfig`.
+- [ ] **Remove invalid / deprecated fields & fix `thinking_level` casing**:
+  - Remove `thinkingBudget` / `thinking_budget` and `XHIGH`.
+  - Match `thinking_level` / `thinkingLevel` casing to the API surface: **lowercase** (`"minimal"` default, `"low"`, `"medium"`, `"high"`) on Live Interactions; **UPPERCASE** (`"MINIMAL"`, `"LOW"`, `"MEDIUM"`, `"HIGH"`) on `BidiGenerateContent` (lowercase fails with close `1007` and TS errors).
+  - Remove `enable_affective_dialog` and `proactive_audio: false` (unsupported/rejected; `proactive_audio` is always on).
+- [ ] **Fix `speech_config` shape, default voice & voice replication**: On Live Interactions, pass `speech_config` as an **array**, e.g. `[{"voice": "Fola", "language": "en-US"}]`—a flat object fails validation. **`Fola`** is the default voice on both `gemini-live-1` and `gemini-live-duplex-1`, including when `speech_config` is omitted. Tier 3 custom voice replication is supported on **both `gemini-live-1` and `gemini-4-live`** (not `gemini-live-duplex-1`).
+- [ ] **Adopt WebRTC + interaction-scoped `auth_tokens` for browser/mobile clients**: Do **not** embed `GEMINI_API_KEY` in client apps or build custom WebSocket audio proxies when Live Interactions WebRTC fits. Mint the interaction on your backend (`POST /v1beta/interactions` with `"store": false`, omit `input`), create an ephemeral token (`POST /v1beta/interactions/{id}/auth_tokens`, 30 min default, 20 h max; revoke via `DELETE /v1beta/interactions/{id}/auth_tokens/{token}`), and connect from the browser via `InteractionWebRTCTransport`.
+- [ ] **Check `audio_config` & VAD rules (Live Interactions)**: `vad_mode: "manual"` is **`gemini-live-1` WebSocket only**—rejected on WebRTC and cannot be combined with `start_of_speech_sensitivity`.
+- [ ] **Update turn-completion, timeouts & tool cancellation**:
+  - **Live Interactions**: Idle model streams suspend automatically and resume on new client input. Wait for `interaction.status_update` (`status: "idle"`) rather than the first `output.audio.stop` when thinking is enabled; handle `output.interrupted`, `output.transcript.start`/`.delta`/`.stop` (keyed by `transcript_id` + `source`), `function_call` → `function_result`, `usage_update`, and `interaction.requires_reconnection` (`session.detach()` + reconnect to the same `interaction.id`); ignore unrecognized or non-model `step.*` echoes.
+  - **`BidiGenerateContent` (`gemini-live-1`)**: Client inactivity timeout is uniformly **120 s** across all `BidiGenerateContent` models. Always guard `if response.server_content:` in Python receive loops and read `output_audio_transcription` (never `response.text`) on `AUDIO`-only sessions. Intermediate spoken updates emit `generation_complete: true`; **`turn_complete: true`** fires when the full multi-step turn is idle (`server_content.interaction_status` is **not** populated on `gemini-live-1`, unlike `gemini-4-live`). `tool_call_cancellation` is only emitted on interruption for functions explicitly declared `behavior: "BLOCKING"` in default/`"MINIMAL"` mode (never for `NON_BLOCKING` / default-behavior functions, and never under `"LOW"` / `"MEDIUM"` / `"HIGH"`).
+- [ ] **Account for day-1 mid-session tool update caveat**: Under `"low"` / `"medium"` / `"high"` (`"LOW"` / `"MEDIUM"` / `"HIGH"` on `BidiGenerateContent`) thinking, declare **at least one custom function** at initial setup if you plan to update custom tools mid-session (`"minimal"` / omitted thinking supports adding tools from a tool-less start). On Live Interactions, `interaction.update` is supported on `gemini-live-1` API-key sessions only (rejected on `auth_tokens/...`).
+- [ ] **Check media & caching rules**: Inline media only on `gemini-live-1` (no File API URIs). Keep raw `input.video.append` JPEGs under **~48 KiB** over WebRTC DataChannel (64 KiB SCTP limit). Implicit context caching gives a 95% input discount; explicit caching is unsupported.
+
+### Minimal Live Interactions Migration Example (Python & TypeScript)
+
+```python
+from google import genai
+
+client = genai.Client(http_options={"api_version": "v1beta"})
+interaction = client.interactions.create(
+    model="gemini-live-1",
+    store=False,
+    system_instruction="You are a helpful, concise voice assistant.",
+    tools=[{"type": "google_search"}],
+    generation_config={
+        "thinking_level": "low",
+        "speech_config": [{"voice": "Fola", "language": "en-US"}],
+    },
+    api_version="v1beta",
+)
+token = client.interactions.auth_tokens.create(interaction.id, api_version="v1beta")
+
+# Server-to-server WebSocket:
+# async with client.aio.interactions.connect(interaction.id, api_version="v1beta") as session:
+#     await session.send({"event_type": "input.audio.append", "data": pcm_16k_b64})
+#     async for event in session.receive():
+#         ...
+```
+
+```typescript
+// Server (Node.js) + Browser WebRTC:
+import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
+
+const serverAi = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: "v1beta" });
+const interaction = await serverAi.interactions.create({
+  model: "gemini-live-1",
+  store: false,
+  system_instruction: "You are a helpful, concise voice assistant.",
+  tools: [{ type: "google_search" }],
+  generation_config: {
+    thinking_level: "low",
+    speech_config: [{ voice: "Fola", language: "en-US" }],
+  },
+  api_version: "v1beta",
+});
+const { auth_token } = await serverAi.interactions.authTokens.create(interaction.id, { api_version: "v1beta" });
+
+// Browser:
+const mediaStream = await navigator.mediaDevices.getUserMedia({
+  audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+});
+const clientAi = new GoogleGenAI({ apiKey: auth_token, apiVersion: "v1beta" });
+const transport = new InteractionWebRTCTransport({ mediaStream, audioElement });
+const session = await clientAi.interactions.connect(
+  interaction.id,
+  { transport, api_version: "v1beta" },
+  { timeout_ms: 30_000 },
+);
+```
 
 ---
 
-## 3. Migrating to Background Reasoning on Gemini 4 Live (`LOW` / `MEDIUM` / `HIGH`)
+## 3. Adopting Gemini Live Duplex 1 (`gemini-live-duplex-1`)
 
-When migrating from `gemini-3.8-live-extended-thinking`—or enabling deeper background reasoning on `gemini-4-live`—use `gemini-4-live` with `thinking_level` set to `"low"`, `"medium"`, or `"high"` (`LOW`, `MEDIUM`, `HIGH`). The model runs background reasoning and asynchronous tools while speaking natural conversational updates (e.g., *"Checking flight options now..."*).
+Use `gemini-live-duplex-1` (Stable) for full-duplex overlapping AV peers (brainstorming, live critique, screen co-working, hands-free coaching, interactive companions). Do **not** use in always-on applications—continuous audio/video capture can capture bystanders, so notify end users and obtain any consent required by law.
 
-### Upgrading Checklist & Protocol Deltas
+### Key Differences & Current Limitations vs `gemini-live-1`
 
-- [ ] **SDK & `v1beta` routing**: Use `google-genai >= 3.2.0` (Python) or `@google/genai >= 3.2.0` (JS/TS) with `v1beta` explicitly configured on the client.
-- [ ] **Model string & thinking level**: Set `model="gemini-4-live"` and `thinking_config=types.ThinkingConfig(thinking_level="low")` (`"low"` | `"medium"` | `"high"` / `LOW` | `MEDIUM` | `HIGH`). Omitting `thinking_level` or setting `"minimal"` runs fast default mode instead; `thinking_budget` and `XHIGH` are not supported.
-- [ ] **Asynchronous reasoning protocol**: In `LOW`/`MEDIUM`/`HIGH` mode, `turnComplete: true` no longer indicates that the model is idle. The server may continue processing background reasoning or tool calls. Keep listening for subsequent server messages (such as tool calls or audio frames) after `turnComplete: true` arrives.
-- [ ] **Monitoring `server_content.interaction_status`**: Check `message.server_content.interaction_status` (Python) / `message.serverContent?.interactionStatus` (JS/TS) to determine current server state:
-  - `IN_PROGRESS`: The server is actively processing user input, running background reasoning, or awaiting responses for asynchronous tool calls. Additional model output or tool calls may follow.
-  - `IDLE`: The server has finished all processing, reasoning, and tool calls. The session is idle and waiting for user input.
-- [ ] **Asynchronous function calling**: All function declarations **must** set `behavior: NON_BLOCKING`. Synchronous `BLOCKING` mode and function response scheduling (`SILENT`, `WHEN_IDLE`, `INTERRUPT`) are not supported in `LOW`/`MEDIUM`/`HIGH` mode and return errors.
-- [ ] **Client content updates**: `send_client_content` is supported throughout the entire session lifecycle with explicit roles (`user` or `model`). Setting `turn_complete=true` immediately interrupts active generation.
-- [ ] **Proactive audio**: Permanently enabled. Setting `proactive_audio: false` returns an error.
+- [ ] **Live Interactions (`v1beta`) only**: `BidiGenerateContent` is **not** supported. Paid tier only (including Google AI Studio; Day-1 caps: `10` / `25` / `50` concurrent active sessions across Paid Tiers 1 / 2 / 3), `"store": false`, SynthID audio watermarking, automatic server-side context compaction, no custom voice replication. Active in-memory state lasts up to 24 h from creation, expires after 1 h with no connected client, and does not survive host task restarts.
+- [ ] **Languages**: Optimized for English with preset voices (default `Fola`). Performance, consistency, and voice quality in other languages may vary. For 70+ languages, use `gemini-live-1`.
+- [ ] **Never pass `thinking_level: "minimal"`**: Rejected with `INVALID_ARGUMENT`. Use lowercase `"low"`, `"medium"` (default), or `"high"`.
+- [ ] **Remove unsupported events & modes**: `vad_mode: "manual"`, `interaction.update`, discrete `input` turns, `input.audio.activity_start` / `activity_end` / `stop` (avoid `input.audio.stop`), `output.interrupted` (intentionally omitted), and native 8 kHz / mu-law telephony audio (upsample to 16 kHz PCM).
+- [ ] **WebRTC preferred — media & billing hygiene**: Enable `echoCancellation`, `noiseSuppression`, and `autoGainControl` (or use headphones). Soft-mute audio with `session.transport.setAudioEnabled(!muted)`. To disable video, **stop or remove the video track**—never use `setVideoEnabled(false)` or `track.enabled = false` (keeps streaming 1 FPS black frames and keeps `$0.105/min` audio+video billing active). Note: WebRTC sessions ending with no conversation incur a 15-second minimum once per `interaction.id`.
+- [ ] **Direct WebSocket keepalive & playback**: Idle Live Interactions streams suspend automatically and resume on new client input, but direct WebSocket clients on `gemini-live-duplex-1` must still stream continuous zero-PCM (`0x00`) 16 kHz mono `input.audio.append` chunks every **100–500 ms** during silence, mute, or tools so full-duplex inference does not stall (silence bills as active time; call `session.complete()` when done). Capture `sendError` in Node.js keepalive loops so early send errors skip post-speech waits / `session.complete()` and rethrow. Output streams ~2–3 s faster than real time with no `output.interrupted`—keep playback buffers near **~250 ms** and never hard-cut playback on client-side VAD.
+- [ ] **Overlapping captions, tools & reconnection**: Build a **3-row Rolling Captions UI** keyed by `transcript_id` + `source` (`interaction.status_update` carries cumulative usage). Keep client tools fast (`<15–20 s`)—active tools persist across barge-in with no server cancellation event. On `interaction.requires_reconnection`, keep `MediaStream` tracks alive, call `session.detach()`, and reconnect to the same `interaction.id`.
+- [ ] **Tuning duplex behavior**: Fetch verbatim `system_instruction` soft-steering blocks from [`https://aistudio.google.com/docs/live-api/duplex#tuning-duplex-behavior`](https://aistudio.google.com/docs/live-api/duplex#tuning-duplex-behavior). Append verbatim block(s) after your persona prompt separated by `\n\n` (`f"{persona}\n\n{knob}"`), place Backchannel (BC) first then `\n\n` then Interruption (INT), avoid leading indentation or altering punctuation (keep the exact em-dash in `stalls—even` inside `Interruption: LOW`), remove conflicting persona rules, and set at session start only (cannot be toggled mid-session). `LOW` / `HIGH` blocks are best-effort soft steering rather than strict gates (`HIGH` steering and interruption restraint are more pronounced than `Backchannel: LOW`, which can still emit frequent mid-turn backchannels on long user turns).
 
 ---
 
-## 4. SDK Implementation Examples (`gemini-4-live` Background Reasoning)
+## 4. Staying on or Migrating to `gemini-4-live` (`BidiGenerateContent`)
 
-### Python
+Keep or target **`gemini-4-live`** (`BidiGenerateContent` WebSocket on `v1beta`) **only** when specifically required for **Free tier** access, **conversation history seeding** (`setup.history_config` / `send_client_content` with explicit `role: "model"` turns), or existing `BidiGenerateContent` integrations staying on `gemini-4-live`. (ZDR users on `BidiGenerateContent` should avoid `SessionResumptionConfig`.)
+
+### `gemini-4-live` Protocol Checklist
+
+- [ ] Pin `v1beta` at the client level (`genai.Client(http_options={"api_version": "v1beta"})` / `new GoogleGenAI({ httpOptions: { apiVersion: "v1beta" } })`).
+- [ ] Remove `thinking_budget`, `XHIGH`, `enable_affective_dialog`, and `proactive_audio: false`.
+- [ ] **Fast default mode** (`thinking_level` omitted or `"MINIMAL"`): Standard `turn_complete` lifecycle; supports both `NON_BLOCKING` (default) and explicit `BLOCKING` tools plus response scheduling (`SILENT`, `WHEN_IDLE`, `INTERRUPT`). Always use **UPPERCASE** `thinking_level` / `thinkingLevel` on `BidiGenerateContent` (lowercase fails with close `1007` and TS errors).
+- [ ] **Background reasoning mode** (`thinking_level`: `"LOW"`, `"MEDIUM"`, or `"HIGH"`): All function declarations **must** set `behavior="NON_BLOCKING"` (`BLOCKING` and scheduling return errors), and clients **must** track `server_content.interaction_status` (`serverContent?.interactionStatus` in JS/TS; `"IN_PROGRESS"` vs `"IDLE"`) rather than `turn_complete` alone.
+- [ ] **Receive-loop guards, voice replication & history seeding**: Guard `if message.server_content:` and read `output_audio_transcription` (not `response.text`) on `AUDIO`-only sessions. Tier 3 custom voice replication is supported on both `gemini-live-1` and `gemini-4-live`. `send_client_content` works across the full session with `user`/`model` roles (`turn_complete=True` interrupts active generation); `send_context_update` / `sendContextUpdate` updates `system_instruction` / `tools` mid-session.
+- [ ] **Telephony, timeout & zero-byte PCM filtering**: 120 s client inactivity timeout; supports native `audio/pcm;rate=8000` telephony VAD; filter empty or `<= 4`-byte all-zero leading 24 kHz PCM chunks before resampling or TTFA measurement.
+
+### `gemini-4-live` Background Reasoning Example (`server_content.interaction_status`)
 
 ```python
 import asyncio
@@ -74,7 +143,6 @@ from google import genai
 from google.genai import types
 
 client = genai.Client(http_options={"api_version": "v1beta"})
-model = "gemini-4-live"
 
 search_flights = types.FunctionDeclaration(
     name="search_flights",
@@ -89,142 +157,65 @@ search_flights = types.FunctionDeclaration(
 
 config = types.LiveConnectConfig(
     response_modalities=["AUDIO"],
-    thinking_config=types.ThinkingConfig(thinking_level="low"),
+    output_audio_transcription=types.AudioTranscriptionConfig(),
+    speech_config=types.SpeechConfig(
+        voice_config=types.VoiceConfig(
+            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Fola")
+        )
+    ),
+    thinking_config=types.ThinkingConfig(thinking_level="LOW"),
     tools=[types.Tool(function_declarations=[search_flights])],
 )
 
 async def main():
-    async with client.aio.live.connect(model=model, config=config) as session:
+    async with client.aio.live.connect(model="gemini-4-live", config=config) as session:
         async for message in session.receive():
-            status = (
-                message.server_content.interaction_status
-                if message.server_content
-                else None
-            )
-
-            # 1. Play spoken conversational updates or final audio response
-            if message.server_content and message.server_content.model_turn:
-                for part in message.server_content.model_turn.parts:
-                    if part.inline_data:
-                        # Process 24kHz PCM audio chunk
-                        pass
-
-            # 2. Execute asynchronous non-blocking tool call
+            if message.server_content:
+                sc = message.server_content
+                if sc.model_turn:
+                    for part in sc.model_turn.parts:
+                        if part.inline_data:
+                            pass  # Process 24 kHz PCM audio chunk
+                if sc.output_transcription:
+                    print("Gemini:", sc.output_transcription.text)
+                if sc.interaction_status in (types.InteractionStatus.IDLE, "IDLE"):
+                    print("Session is idle and ready for user input.")
             if message.tool_call:
                 for call in message.tool_call.function_calls:
-                    response = types.FunctionResponse(
-                        id=call.id,
-                        name=call.name,
-                        response={"result": "Flight DL 145 ($145)"},
+                    await session.send_tool_response(
+                        function_responses=[
+                            types.FunctionResponse(
+                                id=call.id,
+                                name=call.name,
+                                response={"result": "Flight DL 145 ($145)"},
+                            )
+                        ]
                     )
-                    await session.send_tool_response(function_responses=[response])
-
-            # 3. Session is idle only when server_content.interaction_status is IDLE
-            if status in (types.InteractionStatus.IDLE, "IDLE"):
-                print("Session is idle and ready for user input.")
 
 if __name__ == "__main__":
     asyncio.run(main())
-```
-
-### JavaScript / TypeScript
-
-```javascript
-import { GoogleGenAI } from '@google/genai';
-
-const ai = new GoogleGenAI({ httpOptions: { apiVersion: 'v1beta' } });
-const model = 'gemini-4-live';
-
-const searchFlights = {
-  name: 'search_flights',
-  description: 'Searches for available flights to a destination.',
-  behavior: 'NON_BLOCKING',
-  parameters: {
-    type: 'OBJECT',
-    properties: { destination: { type: 'STRING' } },
-    required: ['destination'],
-  },
-};
-
-const session = await ai.live.connect({
-  model,
-  config: {
-    responseModalities: ['audio'],
-    thinkingConfig: { thinkingLevel: 'low' },
-    tools: [{ functionDeclarations: [searchFlights] }],
-  },
-  callbacks: {
-    onmessage: async (message) => {
-      // 1. Play spoken conversational updates or final audio response
-      if (message.serverContent?.modelTurn?.parts) {
-        for (const part of message.serverContent.modelTurn.parts) {
-          if (part.inlineData) {
-            // Process base64 24kHz PCM audio chunk
-          }
-        }
-      }
-
-      // 2. Execute asynchronous non-blocking tool call
-      if (message.toolCall?.functionCalls) {
-        for (const call of message.toolCall.functionCalls) {
-          session.sendToolResponse({
-            functionResponses: [{
-              id: call.id,
-              name: call.name,
-              response: { result: 'Flight DL 145 ($145)' },
-            }],
-          });
-        }
-      }
-
-      // 3. Session is idle only when serverContent?.interactionStatus === 'IDLE'
-      if (message.serverContent?.interactionStatus === 'IDLE') {
-        console.log('Session is idle and waiting for input.');
-      }
-    },
-  },
-});
 ```
 
 ---
 
 ## 5. Migrating to Gemini 4 Live Translate (`gemini-3.5-live-translate-preview` → `gemini-4-live-translate`)
 
-Upgrading from `gemini-3.5-live-translate-preview` to `gemini-4-live-translate` is a drop-in model string swap delivering ~2x faster translation start (under 2 seconds) and improved speaker echo handling across 70+ languages (4,900+ language pairs). Context window is 16K input (`16,384`) / 32K output (`32,768`).
+Drop-in model string swap on `BidiGenerateContent` (`v1beta`) delivering `<2s` translation start (~2x faster) and improved speaker echo handling across 70+ languages (4,900+ pairs; `16,384` input / `32,768` output tokens).
 
-- [ ] **SDK & `v1beta` routing**: Use `google-genai >= 3.2.0` / `@google/genai >= 3.2.0` with `v1beta` explicitly configured on the client.
-- [ ] **Model string**: Swap `gemini-3.5-live-translate-preview` → `gemini-4-live-translate`.
-- [ ] **Translation config**: Keep `translation_config` with `target_language_code` and optional `echo_target_language` (defaults to `false`).
-- [ ] **Optional preset voice selection**: Omit `speech_config` to keep default instant voice replication (mirrors each speaker's tone, pacing, and pitch). To lock a fixed preset voice from the 2,000+ preset voice library, set `speech_config.voice_config.prebuilt_voice_config.voice_name` (as a sibling of `translation_config` inside `generationConfig` in raw WebSockets—**not** nested inside `translationConfig`). List preset voices with `client.voices.list(type_=["prebuilt"])` (Python), `ai.voices.list({ type: ["prebuilt"] })` (JS/TS), or `GET /v1beta/voices?type=prebuilt`.
-- [ ] **No Voices API custom voices**: Voices created via `POST /v1beta/voices` (`voice_...` / `voicekey_...`) are **not** supported on `gemini-4-live-translate` and fail at setup with `400 INVALID_ARGUMENT`.
-- [ ] **Optional setup-time `system_instruction`**: Provide custom glossaries, domain terminology, or formality/register guidance at setup time (setup-only; mid-session updates are not supported).
-- [ ] **Unsupported features**: Tools, thinking, and text input are not supported on `gemini-4-live-translate`.
+- [ ] Pin `v1beta` on the client and swap `gemini-3.5-live-translate-preview` → `gemini-4-live-translate`.
+- [ ] Keep `translation_config` (`target_language_code`, optional `echo_target_language`, default `false`).
+- [ ] **Voice**: Omit `speech_config` for default instant speaker voice replication, or set `speech_config.voice_config.prebuilt_voice_config.voice_name` (as a sibling of `translationConfig` inside `generationConfig` in raw WebSockets—never nested inside `translationConfig`) for a fixed preset voice (e.g. `Fola`). Voices API custom voices (`voice_...` / `voicekey_...`) fail with `400 INVALID_ARGUMENT`.
+- [ ] Optional setup-time `system_instruction` for glossaries/register (setup-only). Tools, thinking, and text input are unsupported.
 
 ---
 
 ## 6. Migrating to Gemini Transcribe Live 1 (`gemini-3.5-transcribe-live` → `gemini-transcribe-live-1`)
 
-Upgrading from `gemini-3.5-transcribe-live` to `gemini-transcribe-live-1` is a drop-in model string swap (`gemini-3.5-transcribe-live` remains available as previous generation) with lower turn-taking latency and improved telephony, noisy-environment, short-reply, and alphanumeric-code accuracy. See [Live Transcription Guide](https://aistudio.google.com/docs/live-api/live-transcribe.md), [Gemini Transcribe Live 1 Model Card](https://aistudio.google.com/docs/models/gemini-transcribe-live-1.md), [Pricing](https://aistudio.google.com/docs/pricing#gemini-transcribe-1), and [Rate Limits](https://aistudio.google.com/docs/rate-limits#gemini-transcribe-1).
+Drop-in model string swap on `BidiGenerateContent` (`v1beta`; `gemini-3.5-transcribe-live` remains available as previous generation) with lower turn-taking latency and improved telephony, noisy-environment, short-reply, and alphanumeric-code accuracy.
 
-- [ ] **SDK & `v1beta` routing**: Use `google-genai >= 3.2.0` / `@google/genai >= 3.2.0` with `v1beta` explicitly configured on the client (`http_options={"api_version": "v1beta"}` / `{ httpOptions: { apiVersion: "v1beta" } }`).
-- [ ] **Model string**: Swap `gemini-3.5-transcribe-live` → `gemini-transcribe-live-1` (raw WebSockets: `models/gemini-transcribe-live-1`).
-- [ ] **Audio input & session limits**: Stream native 8 kHz (`audio/pcm;rate=8000`) or 16 kHz (`audio/pcm;rate=16000`) 16-bit little-endian PCM. Sessions support up to **10 minutes** of continuous streaming (reconnect to continue) and `32,768` input / `8,192` output tokens.
-- [ ] **Languages & custom vocabulary**: 88 languages with automatic language detection (`server_content.input_transcription.language_code` populated when available) and up to 1,000 terms in `custom_vocabulary`.
-- [ ] **SMART mode & multi-turn voice editing (`mode: "SMART"`)**:
-  - Voice editing across turns is enabled by default; optional initial `source_text` (up to 64 KiB) in setup is automatically updated after each turn.
-  - **Replace, do not append**: `server_content.input_transcription.text` returns the entire cumulative/updated transcript so far on each finalized turn — replace your active document buffer instead of appending.
-  - **Keep interim text separate**: `server_content.interim_input_transcription` streams the literal spoken instruction — do not overwrite the document buffer with interim text.
-  - **Empty clear handling**: If a voice edit clears all text, `text` is unset (`None`/`undefined`) — treat it as `""`.
-  - **Output cap**: Account for the effective `8,192`-token per-turn output cap for Live SMART voice editing (long documents ~30+ KiB may truncate).
-- [ ] **Unsupported parameters (`400 INVALID_ARGUMENT`)**: Do not pass `word_timestamp=true` or `diarization=true` in `input_audio_transcription` (rejected with `400 INVALID_ARGUMENT` in all modes). Speaker diarization and `startOffset`/`endOffset` timestamps are not supported on the Live API.
-- [ ] **Ephemeral tokens (raw WebSockets)**: When authenticating with an ephemeral token (`POST /v1beta/auth_tokens` with `bidiGenerateContentSetup`), connect to `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${EPHEMERAL_TOKEN}` (connecting to `BidiGenerateContent` fails with WS `1008`).
-- [ ] **Pricing & rate limits**: Free tier available (`50K` TPM); Paid tier `$2.50` / 1M audio input tokens (`$0.0038/min`) and `$15.00` / 1M text output tokens (`$0.0026/min`, blended `~$0.0064/min` / `$0.38/hr`); Tier 1 `200K`, Tier 2 `1M`, Tier 3 `2M` TPM (RPM/RPD not set).
-
----
-
-## 7. New Capabilities to Adopt in `gemini-4-live`
-
-- [ ] **Extended voice library (2,000+ preset voices) & Tier 3 voice replication**: List preset voices with `client.voices.list(type_=["prebuilt"])` / `ai.voices.list({ type: ["prebuilt"] })` / `GET /v1beta/voices?type=prebuilt` and pass via `speech_config.voice_config.prebuilt_voice_config.voice_name` (or `speech_config.voice_config.voice`). Paid Tier 3 also supports custom replicated voices (`voice_...` IDs or stateless `voicekey_...` keys created via `POST /v1beta/voices`) in `speech_config.voice_config.voice`, plus optional `speech_config.language_code` for language/regional accent selection. **Designed voices are not supported** (Voice Design and Voice Remixing are TTS-only).
-- [ ] **Proactive Video**: Enable with `proactivity=types.ProactivityConfig(proactive_video=True)` (Python) or `proactivity: { proactiveVideo: true }` (JS/TS). Requires `realtime_input_config.turn_coverage` to be `TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO` (default) or `TURN_INCLUDES_ALL_INPUT` (incompatible with `TURN_INCLUDES_ONLY_ACTIVITY`).
-- [ ] **Mid-session instruction and tool updates**: Update `system_instruction` and/or `tools` without reconnecting via `await session.send_context_update(system_instruction=..., tools=...)` (Python) or `session.sendContextUpdate({ systemInstruction: ..., tools: ... })` (JS/TS; wire message `BidiGenerateContentContextUpdate`; pass `tools=[]` to clear tools).
-- [ ] **Upgraded 8kHz telephony VAD**: Stream `audio/pcm;rate=8000` for telephony integrations with improved VAD for noisy phone lines, short utterances, and barge-in. Note: telephony/resampler clients and TTFA timers should ignore empty or `<= 4`-byte all-zero leading 24kHz PCM chunks before resampling to 8kHz (or recording TTFA) to avoid clicks and skewed latency measurements.
+- [ ] Pin `v1beta` on the client and swap `gemini-3.5-transcribe-live` → `gemini-transcribe-live-1` (raw WebSockets: `models/gemini-transcribe-live-1`).
+- [ ] Stream native 8 kHz (`audio/pcm;rate=8000`) or 16 kHz (`audio/pcm;rate=16000`) 16-bit LE PCM (up to **10 min** continuous streaming; `32,768` input / `8,192` output tokens; 88 languages with auto-detection in `input_transcription.language_code`; up to 1,000 `custom_vocabulary` terms).
+- [ ] **SMART mode (`mode: "SMART"`)**: Replace (do not append) the active document buffer on finalized `input_transcription.text`, treat unset/`None` as `""`, keep `interim_input_transcription` separate, and account for the `8,192`-token per-turn output cap (~30+ KiB documents may truncate).
+- [ ] **Unsupported (`400 INVALID_ARGUMENT`)**: Do not pass `word_timestamp=true` or `diarization=true` in `input_audio_transcription`.
+- [ ] **Raw WebSocket ephemeral tokens**: Connect `POST /v1beta/auth_tokens` tokens to `BidiGenerateContentConstrained` (connecting to `BidiGenerateContent` fails with WS `1008`).
+- [ ] **Pricing & rate limits**: Free tier available (`50K` TPM); Paid tier `$2.50` / 1M audio input tokens (`$0.0038/min`) and `$15.00` / 1M text output tokens (`$0.0026/min`, blended `~$0.0064/min` / `$0.38/hr`); Tier 1 `200K`, Tier 2 `1M`, Tier 3 `2M` TPM.
