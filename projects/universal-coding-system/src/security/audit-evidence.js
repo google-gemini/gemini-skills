@@ -69,7 +69,7 @@ export function validateAuditEvent(event) {
 
   if (event.schema_version !== "1.0") errors.push("schema_version must be 1.0");
   if (typeof event.event_id !== "string" || !event.event_id) errors.push("event_id must be a non-empty string");
-  if (typeof event.occurred_at !== "string" || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(event.occurred_at) || Number.isNaN(Date.parse(event.occurred_at))) errors.push("occurred_at must be an ISO date-time");
+  if (typeof event.occurred_at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(event.occurred_at) || Number.isNaN(Date.parse(event.occurred_at))) errors.push("occurred_at must be an ISO date-time");
   for (const key of ["session_id", "trace_id"]) if (typeof event[key] !== "string" || !event[key]) errors.push(`${key} must be a non-empty string`);
 
   const actor = event.actor;
