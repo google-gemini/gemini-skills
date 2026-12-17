@@ -1,6 +1,6 @@
 {
   "name": "gemini-skills",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "description": "A library of skills for the Gemini API, SDK and model interactions.",
   "author": {
     "name": "Google"
@@ -14,6 +14,8 @@
     "skills",
     "ai",
     "interactions-api",
+    "embeddings",
+    "rag",
     "live-api",
     "genie-4"
   ]
