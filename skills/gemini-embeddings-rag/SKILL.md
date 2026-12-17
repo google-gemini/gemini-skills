@@ -59,7 +59,7 @@ For **`gemini-embedding-001`**, use `task_type` to optimize the representation: 
 
 Chunk on semantic boundaries such as headings, paragraphs, or code blocks. Preserve source metadata with every chunk. Tune chunk size, overlap, and result count with representative queries; do not embed a whole large document as one vector unless it is naturally a short unit.
 
-Use your vector database's native nearest-neighbor operations rather than implementing similarity search over Python or JavaScript lists. Raw `gemini-embedding-2` vectors are unit-normalized, so cosine similarity and dot product give the same ranking. Use the database metric appropriate for your index. If you manually truncate a vector, L2-normalize both stored documents and queries after truncation; API-requested Embeddings 2 dimensions are already normalized.
+Use your vector database's native nearest-neighbor operations rather than implementing similarity search over Python or JavaScript lists. Raw `gemini-embedding-2` vectors are unit-normalized, so cosine similarity and dot product give the same ranking. Use the database metric appropriate for your index. If you manually truncate a vector, L2-normalize both stored documents and queries after truncation; API-requested `gemini-embedding-2` dimensions are already normalized, whereas `gemini-embedding-001` requires manual L2 normalization for dimensions below 3,072.
 
 ### Minimal embedding calls
 

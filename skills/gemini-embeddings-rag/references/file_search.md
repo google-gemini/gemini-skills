@@ -84,6 +84,7 @@ const interaction = await ai.interactions.create({
 for (const step of interaction.steps) {
   if (step.type !== "model_output") continue;
   for (const content of step.content || []) {
+    if (content.type !== "text") continue;
     for (const annotation of content.annotations || []) {
       if (annotation.type === "file_citation") {
         console.log(annotation.file_name, annotation.source);
