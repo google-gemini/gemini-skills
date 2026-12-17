@@ -38,16 +38,17 @@ Run `gemini-api --help` to list commands, or `<subcommand> --help` for flags and
 | `generate [prompt]` | `-m`, `-i`, `--stdin`, `--system`, `--previous-interaction-id`, `--stream=false`, `--body` | `gemini-4-hydrogen`; streams text deltas to stdout |
 | `image [prompt]` | `-m`, `-i`, `--aspect-ratio`, `--image-size` (512..4K; `8K` via `--body` on `v1beta`), `--previous-interaction-id`, `--out`, `--body` | pass `-m gemini-nano-banana-3` (preset defaults to `gemini-nano-banana-2.1`); writes image, prints path |
 | `tts [text]` | `-m`, `-f`, `--stdin`, `-v`/`--voice` (default Kore), `--multi-speaker`, `--language`, `--out` | `gemini-3.8-flash-tts`; writes 24 kHz WAV, prints path (unstored) |
-| `music [prompt]` | `-m`, `-f`, `--stdin`, `--out`, `--body` | `lyria-3.5`; writes audio track, prints path |
+| `music [prompt]` | `-m`, `-f`, `--stdin`, `--out`, `--body` | pass `-m lyria-4` (older CLI builds default to `lyria-3.5`); writes 48 kHz stereo MP3 (or WAV via `--body`), prints path |
 | `video [prompt]` | `-m`, `-i`, `--aspect-ratio`, `--resolution` (360p..4k), `--previous-interaction-id`, `--async`, `--resume`, `--out`, `--body` | pass `-m gemini-omni-1.2-flash` (`≤ v0.4.5` preset defaults to `gemini-omni-1.1-flash`); polls until done, writes MP4, prints path (`upscale` via `--body`) |
 | `analyze [question]` | `-i` (required, repeatable), `--stdin`, `--system`, `-m` | `gemini-4-hydrogen`; answers over PDFs, media, CSV/text, YouTube URLs (unstored) |
+| `decide [question]` | `-m`, `-i` (repeatable), `--stdin`, `--mime-type`, `--body`, `--schema` | pass `-m gemini-decision-2` (older CLI builds default to `gemini-decision-1`); evaluates calibrated yes/no, choice, and rubric score questions with 0 output tokens |
 | `transcribe` | `-m`, `-i` (required, repeatable), `--format` (md, text, json, srt), `--no-speakers`, `--no-timestamps`, `--out` | `gemini-transcribe-1` (pass `-m gemini-transcribe-1` on older CLI builds; audio up to 8h for transcription/word timestamps, ≤15m with speaker diarization) or `gemini-4-hydrogen` (video); writes `--out` (or `./transcript-*`), prints path (unstored) |
 | `agent` | `run`, `status`, `cancel`, `delete-interaction`; `create`, `list`, `get`, `delete` | Runs models or managed agents; manages custom agent definitions |
 | `files` | `upload [--wait]`, `list`, `get`, `generated-files-list`, `register`, `delete` | Uploads reusable `files/<id>` URIs (48h TTL; up to 2 GB, 50 MB PDFs) |
 | `models` | (bare), `list [--all]`, `get <id>` | Bare `models` prints an offline catalog; `list` and `get` query the live API |
 | `environments` | `create`, `list`, `get`, `delete`, `files` (`list`, `upload`, `download`), `connect`, `poll`, `serve` | Remote sandboxes and workspace snapshots (`credentials`, `webhooks`, `triggers` for agent infra) |
 
-**Model selection:** use `gemini-4-hydrogen` (default), `gemini-4-neon` (frontier-level intelligence with fast end-to-end task completion), `gemini-4-carbon` (hardest reasoning and coding), or `gemini-3.5-flash-lite` (high throughput); for images, `gemini-nano-banana-3` (default, paid tier), `gemini-nano-banana-2.1`, `gemini-3.1-flash-lite-image`, or `gemini-3-pro-image`; for video, `gemini-omni-1.2-flash`; for audio transcription, `gemini-transcribe-1`. Avoid deprecated `gemini-2.5-*`, `gemini-2.0-*`, and `gemini-1.5-*` models.
+**Model selection:** use `gemini-4-hydrogen` (default), `gemini-4-neon` (frontier-level intelligence with fast end-to-end task completion), `gemini-4-carbon` (hardest reasoning and coding), or `gemini-3.5-flash-lite` (high throughput); for images, `gemini-nano-banana-3` (default, paid tier), `gemini-nano-banana-2.1`, `gemini-3.1-flash-lite-image`, or `gemini-3-pro-image`; for music, `lyria-4` (default, paid tier; `lyria-3.5` for image-to-music, `lyria-3-clip-preview` for 30s clips); for video, `gemini-omni-1.2-flash`; for audio transcription, `gemini-transcribe-1`; for calibrated decisions, `gemini-decision-2`. Avoid deprecated `gemini-4-argon`, `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`, and retired `lyria-realtime-exp` models.
 
 ## Global flags
 
@@ -88,6 +89,9 @@ gemini-api image "Add warm sunset lighting" -i "$HERO" \
 
 gemini-api tts "Alice: Ready to ship? Bob: Checks are green." \
   --multi-speaker "Alice=Kore,Bob=Puck" --out ./dialogue.wav
+
+gemini-api music "A 60-second solo acoustic piano nocturne in D minor." \
+  -m lyria-4 --body '{"response_format":{"type":"audio","mime_type":"audio/wav"}}' --out ./nocturne.wav
 
 VID_ID=$(gemini-api video "Aerial coastal cliffs at sunrise" -m gemini-omni-1.2-flash --aspect-ratio 16:9 --resolution 1080p --async)
 gemini-api video --resume "$VID_ID" --out ./cliffs.mp4
