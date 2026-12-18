@@ -53,16 +53,16 @@ export async function createGenieSession() {
     const interaction = await serverAi.interactions.create(
         {
             model: "models/genie-4",
+            api_version: "v1beta",
         },
-        { apiVersion: "v1beta", timeout: 30_000 },
-    );
+        { timeout_ms: 30_000 },
     );
 
     try {
         const tokenResp = await serverAi.interactions.authTokens.create(
             interaction.id,
+            {},
             { apiVersion: "v1beta", timeout: 30_000 },
-        );
         );
 
         return {
@@ -72,6 +72,7 @@ export async function createGenieSession() {
     } catch (err) {
         await serverAi.interactions.cancel(
             interaction.id,
+            {},
             { apiVersion: "v1beta", timeout: 15_000 },
         );
         throw err;
@@ -116,7 +117,8 @@ export async function startWorld(
     // 3. Open WebRTC connection (SDP exchange + "events" RTCDataChannel)
     const session = await clientAi.interactions.connect(
         interactionId,
-        { transport: "webrtc", apiVersion: "v1beta", timeout: 30_000 },
+        { transport: "webrtc" },
+        { apiVersion: "v1beta", timeout: 30_000 },
     );
 
     // Attach remote 16:9 video + 48 kHz stereo audio tracks to <video autoplay playsinline>
@@ -335,7 +337,8 @@ When connecting with `{ transport: "websocket" }` (Node.js or browser canvas fal
 ```typescript
 const session = await clientAi.interactions.connect(
     interactionId,
-    { transport: "websocket", apiVersion: "v1beta", timeout: 30_000 },
+    { transport: "websocket" },
+    { apiVersion: "v1beta", timeout: 30_000 },
 );
 
 for await (const event of session.receive()) {
