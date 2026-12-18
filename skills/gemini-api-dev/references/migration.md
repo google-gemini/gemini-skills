@@ -18,7 +18,7 @@ Even imperative requests like "migrate my code", "upgrade to gemini 3", "migrate
 **Sizing the scope (large repos).** Before asking, get a per-directory count:
 
 ```sh
-rg -l "generate_content|generateContent|live\.music\.connect|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-3-pro|gemini-3\.1-pro|gemini-3\.1-flash-lite|gemini-3\.1-flash-tts|gemini-3\.1-flash-image|gemini-3\.1-flash-live|gemini-3\.5|gemini-3\.6|gemini-3\.7|gemini-3\.8-flash([\"'\s]|$)|gemini-3\.8-live|gemini-3-flash|gemini-4-argon|gemini-omni-1\.1|gemini-omni-flash-preview|gemini-embedding-2-preview|text-embedding-004|veo-|imagen-|lyria-realtime-exp|lyria-3-pro-preview|lyria-3\.5|gemini-decision-1|thinking_budget|temperature" --type-not md | cut -d/ -f1 | sort | uniq -c | sort -rn
+rg -l "generate_content|generateContent|live\.music\.connect|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-3-pro|gemini-3\.1-pro|gemini-3\.1-flash-lite|gemini-3\.1-flash-tts|gemini-3\.1-flash-image|gemini-3\.1-flash-live|gemini-3\.5|gemini-3\.6|gemini-3\.7|gemini-3\.8-flash([\"'\s]|$)|gemini-3\.8-live|gemini-3-flash|gemini-4-argon|gemini-4-hydrogen|gemini-omni-1\.1|gemini-omni-flash-preview|gemini-embedding-2-preview|text-embedding-004|veo-|imagen-|lyria-realtime-exp|lyria-3-pro-preview|lyria-3\.5|gemini-decision-1|thinking_budget|temperature" --type-not md | cut -d/ -f1 | sort | uniq -c | sort -rn
 ```
 
 Present the breakdown in your question (e.g. *"Found 42 references across 3 directories: src/ (28), tests/ (10), scripts/ (4). Which to migrate?"*).
@@ -52,9 +52,9 @@ For full before/after code examples, fetch the [Migration Guide](https://aistudi
 |-------|--------|-------------------|
 | `gemini-4-argon` | Deprecated (auto-routes to `gemini-4-carbon` effective December 15, 2026) | `gemini-4-carbon` or `gemini-4-neon` |
 | `gemini-2.5-pro` | Deprecated (auto-routes to `gemini-3.8-flash` effective December 1, 2026) | `gemini-4-neon` or `gemini-4-carbon` |
-| `gemini-2.5-flash` | Deprecated (auto-routes to `gemini-3.5-flash-lite` effective December 1, 2026) | `gemini-4-hydrogen` or `gemini-3.5-flash-lite` |
-| `gemini-3.7-flash` | Deprecated (auto-routes to `gemini-3.8-flash`) | `gemini-4-hydrogen` |
-| `gemini-3.5-flash` | Deprecated (auto-routes to `gemini-3.6-flash`) | `gemini-4-hydrogen` |
+| `gemini-2.5-flash` | Deprecated (auto-routes to `gemini-3.5-flash-lite` effective December 1, 2026) | `gemini-helium` or `gemini-3.5-flash-lite` |
+| `gemini-3.7-flash` | Deprecated (auto-routes to `gemini-3.8-flash`) | `gemini-helium` |
+| `gemini-3.5-flash` | Deprecated (auto-routes to `gemini-3.6-flash`) | `gemini-helium` |
 | `gemini-3-pro-preview` | Shut down (March 9, 2026) | `gemini-4-neon` or `gemini-4-carbon` |
 | `gemini-3.1-flash-tts-preview`, `gemini-2.5-flash-preview-tts`, `gemini-2.5-pro-preview-tts` | Deprecated (shutdown December 18, 2026) | `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts` |
 | `gemini-live-2.5-flash-preview`, `gemini-2.0-flash-live-001` | Shut down | `gemini-live-1` (or `gemini-4-live` for Free tier or history seeding) |
@@ -65,15 +65,16 @@ For full before/after code examples, fetch the [Migration Guide](https://aistudi
 | `gemini-embedding-2-preview`, `text-embedding-004`, `embedding-001` | Shut down (`gemini-embedding-2-preview` auto-routes since November 6, 2026) | `gemini-embedding-2` |
 | `lyria-realtime-exp` (Live Music API / `BidiGenerateMusic` / `live.music.connect`) | Shut down (December 15, 2026 — no automatic rerouting; no drop-in real-time streaming replacement) | `lyria-4` (non-real-time music generation & editing; or `lyria-3.5` / `lyria-3-clip-preview` for image-to-music or 30s clips) |
 | `lyria-3-pro-preview` | Preview superseded | `lyria-4` (or `lyria-3.5` for image-to-music) |
-| `gemini-2.0-flash` | Shut down | `gemini-4-hydrogen` |
+| `gemini-2.0-flash` | Shut down | `gemini-helium` |
 | `gemini-2.0-flash-lite` | Shut down | `gemini-3.5-flash-lite` |
-| `gemini-1.5-pro`, `gemini-1.5-flash` | Shut down | `gemini-4-hydrogen` |
+| `gemini-1.5-pro`, `gemini-1.5-flash` | Shut down | `gemini-helium` |
 
 ### Active Legacy Models (migration recommended)
 
 | Current Model | Recommended Target | Why |
 |--------------|-------------------|-----|
-| `gemini-3.8-flash`, `gemini-3.6-flash`, or `gemini-3-flash-preview` | `gemini-4-hydrogen` | Latest Gemini 4 daily driver: 1M unified context, `xhigh` thinking, long decode, and stronger agentic execution |
+| `gemini-4-hydrogen` | `gemini-helium` | Faster, more token-efficient successor at the same list price ($1.50/$7.50): adds `minimal` thinking level, default `"auto"` video processing, and streamlined `page_image`-only PDF default |
+| `gemini-3.8-flash`, `gemini-3.6-flash`, or `gemini-3-flash-preview` | `gemini-helium` | Latest daily driver: unified 1M context, five thinking levels (`minimal` through `xhigh`), long decode, default `"auto"` video processing, and stronger agentic execution |
 | `gemini-2.5-flash-lite` or `gemini-3.1-flash-lite` | `gemini-3.5-flash-lite` | Latest Flash-lite with Interactions API support |
 | `gemini-3.1-pro-preview` | `gemini-4-neon` or `gemini-4-carbon` | Frontier-level intelligence with 1M unified context and long decode: choose `gemini-4-neon` for fast end-to-end task completion (`xhigh` thinking) or `gemini-4-carbon` for maximum reasoning depth |
 | `gemini-3.1-flash-image`, `gemini-3-pro-image`, or `gemini-2.5-flash-image` (shutdown March 15, 2027) | `gemini-nano-banana-3` | Latest Nano Banana image model (paid tier only): `131k` / `65k` tokens, `1K`–`8K` output, native alpha transparency, registered layer decomposition, hard mask editing, direct upscaling, layered SVG, object segmentation, and promptable dense visual perception (`gemini-nano-banana-2.1` remains available with no shutdown date) |
@@ -118,9 +119,9 @@ Every item is tagged: **`[BLOCKS]`** items cause errors or broken behavior if mi
 - [ ] Replaced `gemini-2.0-*` and `gemini-1.5-*` model strings with current equivalents
 - [ ] Replaced deprecated `gemini-4-argon` (auto-routes to `gemini-4-carbon` effective December 15, 2026) → `gemini-4-carbon` (maximum reasoning depth) or `gemini-4-neon` (faster responses)
 - [ ] Replaced deprecated `gemini-2.5-pro` (auto-routes to `gemini-3.8-flash` since December 1, 2026) → `gemini-4-neon` or `gemini-4-carbon`
-- [ ] Replaced deprecated `gemini-2.5-flash` (auto-routes to `gemini-3.5-flash-lite` since December 1, 2026) → `gemini-4-hydrogen` or `gemini-3.5-flash-lite`
-- [ ] Replaced deprecated `gemini-3.7-flash` and `gemini-3.5-flash` → `gemini-4-hydrogen`
-- [ ] Consider upgrading `gemini-3.8-flash`, `gemini-3.6-flash`, and `gemini-3-flash-preview` → `gemini-4-hydrogen`
+- [ ] Replaced deprecated `gemini-2.5-flash` (auto-routes to `gemini-3.5-flash-lite` since December 1, 2026) → `gemini-helium` or `gemini-3.5-flash-lite`
+- [ ] Replaced deprecated `gemini-3.7-flash` and `gemini-3.5-flash` → `gemini-helium`
+- [ ] Consider upgrading `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, and `gemini-3-flash-preview` → `gemini-helium`
 - [ ] Consider upgrading `gemini-3.1-flash-lite` and `gemini-2.5-flash-lite` → `gemini-3.5-flash-lite`
 - [ ] Replaced shut-down `gemini-3-pro-preview` (and consider upgrading `gemini-3.1-pro-preview`) → `gemini-4-neon` or `gemini-4-carbon`
 - [ ] Replaced deprecated `gemini-3.1-flash-tts-preview` and `gemini-2.5-*-tts` (shutdown December 18, 2026) → `gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`
@@ -137,61 +138,40 @@ Every item is tagged: **`[BLOCKS]`** items cause errors or broken behavior if mi
 - [ ] Upgrade `antigravity-preview-05-2026` → `antigravity-preview-09-2026` (deprecated October 5, 2026; redirected afterwards)
 - [ ] Upgrade `deep-research-pro-preview-12-2025` → `deep-research-preview-04-2026` or `deep-research-max-preview-04-2026` (deprecated, shutdown October 23, 2026)
 
-### Migrate to Gemini 4 Hydrogen
+### General-Purpose Model Migrations
 
-Use this checklist when migrating from `gemini-3.8-flash` (or earlier) to `gemini-4-hydrogen`. Adding or switching between `gemini-4-hydrogen`, `gemini-4-neon`, and `gemini-4-carbon` across turns requires no request schema changes (Hydrogen and Neon default to `thinking_level="high"` and add `"xhigh"`, while Carbon defaults to `"medium"` and caps at `"high"`). For full details on supported APIs, context window sizes, parameter changes, and continuation patterns, fetch [What's new in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md) and the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md).
+> **Source of truth:** Fetch the target model's hosted docs linked below before migrating. Those docs are authoritative for supported APIs, limits, and edge cases.
 
-- [ ] **Check for unsupported APIs before migrating**: Look up unsupported APIs and features in [What's new in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md) (e.g., explicit context caching `cachedContents` / `caches.create`), ensure they are not used, and flag any unsupported usage to the user before migrating
-- [ ] Updated SDK: `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS)
-- [ ] Updated model name to `gemini-4-hydrogen`
-- [ ] Removed `temperature`, `top_p`, `top_k` from config
-- [ ] Replaced `thinking_budget` with `thinking_level` (`low`, `medium`, `high` default, `xhigh`) and removed `"minimal"` (rejected with an error on `gemini-4-hydrogen`)
-- [ ] Reviewed `max_output_tokens`: raise any limit below `32,768` to at least `32,768` (input, thinking, and output share one 1M token window; default cap is `65,536` tokens without long decode)
-- [ ] **Decide whether long decode is needed**: Refer to the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md) (input, thinking, and output share a single 1M token window). Only if needed for the workload:
-  - [ ] Set `max_output_tokens` explicitly above `65,536` (up to `1,048,576` minus input tokens)
-  - [ ] Enable [long decode](https://aistudio.google.com/docs/long-decode.md) via [background execution](https://aistudio.google.com/docs/background-execution.md) (`background=True`), poll while `interaction.status in ("in_progress", "queued")`, and join text across all `model_output` steps in `interaction.steps`
-  - [ ] Do not use `total_input_tokens` for context compaction, as it sums input tokens across all continuation hops
+All general-purpose migrations (`gemini-helium`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-3.5-flash-lite`) share these core steps. Switching between Helium and Gemini 4 models across turns uses the same core request schema.
+
+- [ ] **Check for unsupported APIs in the target model's docs**: Flag any unsupported usage to the user before migrating (e.g., explicit context caching `cachedContents` / `caches.create` is not supported on Helium or Gemini 4; implicit caching runs by default on prompts ≥ 4,096 tokens with a 95% discount)
+- [ ] Updated SDK: `google-genai` >= 3.8.0 (Python) / `@google/genai` >= 3.8.0 (JS/TS)
+- [ ] Updated model string to the target model
+- [ ] Removed `temperature`, `top_p`, and `top_k` from config (`top_k` returns `400` in the Interactions API; in-range `temperature`/`top_p` are ignored)
+- [ ] Replaced `thinking_budget` with `thinking_level` (check the model-specific levels below)
+- [ ] Reviewed `max_output_tokens` (Helium & Gemini 4): raise any limit below `32,768` to at least `32,768` (input, thinking, and output share one 1M token window; default synchronous cap is `65,536` tokens without long decode)
+- [ ] **Decide whether long decode is needed** (Helium & Gemini 4; see the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md)). Only if outputs past 64K are needed:
+  - [ ] Set `max_output_tokens` above `65,536` (up to `1,048,576` minus input tokens)
+  - [ ] Enable [background execution](https://aistudio.google.com/docs/background-execution.md) (`background=True`), poll while `interaction.status in ("in_progress", "queued")`, and join text across all `model_output` steps in `interaction.steps`
+  - [ ] Do not use `total_input_tokens` for context compaction (it sums input tokens across all continuation hops)
   - [ ] Increase HTTP client read timeouts to at least 15–20 minutes
 
-### Migrate to Gemini 4 Neon
+#### Model-Specific Extras
 
-Use this checklist when migrating to `gemini-4-neon`. Switching between Gemini 4 models (`gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, or upgrading from deprecated `gemini-4-argon`) requires no request schema changes — swap the model ID, note that `gemini-4-neon` is paid tier only, and check `thinking_level` defaults (Neon and Hydrogen default to `"high"` and support `"xhigh"`, while Carbon defaults to `"medium"` and caps at `"high"`). For full details on supported APIs, context window sizes, parameter changes, and continuation patterns, fetch [What's new in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md) and the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md).
-
-- [ ] **Check for unsupported APIs before migrating**: Look up unsupported APIs and features in [What's new in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md) (e.g., explicit context caching `cachedContents` / `caches.create`), ensure they are not used, and flag any unsupported usage to the user before migrating
-- [ ] Updated SDK: `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS)
-- [ ] Updated model name to `gemini-4-neon` (paid tier only)
-- [ ] Removed `temperature`, `top_p`, `top_k` from config
-- [ ] Replaced `thinking_budget` with `thinking_level` (`low`, `medium`, `high` default, `xhigh`) and removed `"minimal"` (rejected with an error on `gemini-4-neon`)
-- [ ] Reviewed `max_output_tokens`: raise any limit below `32,768` to at least `32,768` (input, thinking, and output share one 1M token window; default cap is `65,536` tokens without long decode)
-- [ ] **Decide whether long decode is needed**: Refer to the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md) (input, thinking, and output share a single 1M token window). Only if needed for the workload:
-  - [ ] Set `max_output_tokens` explicitly above `65,536` (up to `1,048,576` minus input tokens)
-  - [ ] Enable [long decode](https://aistudio.google.com/docs/long-decode.md) via [background execution](https://aistudio.google.com/docs/background-execution.md) (`background=True`), poll while `interaction.status in ("in_progress", "queued")`, and join text across all `model_output` steps in `interaction.steps`
-  - [ ] Do not use `total_input_tokens` for context compaction, as it sums input tokens across all continuation hops
-  - [ ] Increase HTTP client read timeouts to at least 15–20 minutes
-
-### Migrate to Gemini 4 Carbon
-
-Use this checklist when migrating to `gemini-4-carbon` (including upgrading from deprecated `gemini-4-argon`, which automatically routes to `gemini-4-carbon` effective December 15, 2026). Upgrading from `gemini-4-argon` to `gemini-4-carbon` requires no request schema changes — swap the model ID and ensure `max_output_tokens` and HTTP timeouts accommodate longer thinking passes. For full details on supported APIs, context window sizes, parameter changes, and continuation patterns, fetch [What's new in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md) and the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md).
-
-- [ ] **Check for unsupported APIs before migrating**: Look up unsupported APIs and features in [What's new in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md) (e.g., explicit context caching), ensure they are not used, and flag any unsupported usage to the user before migrating
-- [ ] Updated SDK: `google-genai` >= 3.2.0 (Python) / `@google/genai` >= 3.2.0 (JS)
-- [ ] Updated model name to `gemini-4-carbon`
-- [ ] Removed `temperature`, `top_p`, `top_k` from config
-- [ ] Replaced `thinking_budget` with `thinking_level` (`low`, `medium`, `high`)
-- [ ] Reviewed `max_output_tokens`: raise any limit below `32,768` to at least `32,768` (default cap is `65,536` tokens without long decode)
-- [ ] **Decide whether long decode is needed**: Refer to the [Long Decode guide](https://aistudio.google.com/docs/long-decode.md) (input, thinking, and output share a single 1M token window). Only if needed for the workload:
-  - [ ] Set `max_output_tokens` explicitly above `65,536` (up to `1,048,576` minus input tokens)
-  - [ ] Enable [long decode](https://aistudio.google.com/docs/long-decode.md) via [background execution](https://aistudio.google.com/docs/background-execution.md) (`background=True`), poll while `interaction.status in ("in_progress", "queued")`, and join text across all `model_output` steps in `interaction.steps`
-  - [ ] Do not use `total_input_tokens` for context compaction, as it sums input tokens across all continuation hops
-  - [ ] Increase HTTP client read timeouts to at least 15–20 minutes
-
-### Migrate to Gemini 3.5 Flash-Lite
-
-Use this checklist if the user requests to migrate to Gemini 3.5 Flash-Lite. For full documentation of the changes, fetch the [What's new in Gemini 3.6 and 3.5 Flash-Lite guide](https://aistudio.google.com/docs/whats-new-gemini-3.6.md) and look for the migration section.
-
-- [ ] Updated model name to `gemini-3.5-flash-lite`
-- [ ] Removed `temperature`, `top_p`, `top_k` from config
-- [ ] Replaced `thinking_budget` with `thinking_level` (`minimal`, `low`, `medium`, `high`)
+- **Gemini Helium (`gemini-helium`)** — Docs: [What's new in Gemini Helium](https://aistudio.google.com/docs/whats-new-gemini-helium.md), [Model specs](https://aistudio.google.com/docs/models/gemini-helium.md)
+  - [ ] `thinking_level`: supports `minimal` (near-off thinking), `low`, `medium`, `high` (default), `xhigh` (unlike other Gemini 4 models, `"minimal"` is supported)
+  - [ ] Checked automatic video processing defaults: omitting `processing` on a video part defaults to `"auto"` for synchronous requests on supported SDK versions. Requests with `background=True` fall back to `"static"`, so pass `"processing": "auto"` explicitly for background video jobs. In stateless `step_list` sessions, preserve `processing_call` and `processing_result` steps across turns (or set `"processing": "static"` explicitly)
+  - [ ] Checked PDF default extraction: omitting `processing` options sends rendered 288 DPI page images (`page_image`) only by default; set `content_layers` to `["page_image", "page_text"]` if raw extracted PDF text is also needed (bills extracted text tokens)
+- **Gemini 4 Neon (`gemini-4-neon`)** — Docs: [What's new in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md)
+  - [ ] Paid tier only
+  - [ ] `thinking_level`: `low`, `medium`, `high` (default), `xhigh` (`"minimal"` returns an error)
+- **Gemini 4 Carbon (`gemini-4-carbon`)** — Docs: [What's new in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md)
+  - [ ] Paid tier only (also the auto-routing target for deprecated `gemini-4-argon` effective December 15, 2026)
+  - [ ] `thinking_level`: `low`, `medium` (default), `high` (`"minimal"` and `"xhigh"` are not supported)
+- **Gemini 4 Hydrogen (`gemini-4-hydrogen`)** — Docs: [What's new in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md)
+  - [ ] Previous fast general-purpose model (prefer `gemini-helium` for new migrations); `thinking_level`: `low`, `medium`, `high` (default), `xhigh` (`"minimal"` returns an error)
+- **Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`)** — Docs: [What's new in Gemini 3.6 and 3.5 Flash-Lite](https://aistudio.google.com/docs/whats-new-gemini-3.6.md)
+  - [ ] `thinking_level`: `minimal` (default), `low`, `medium`, `high` (no `xhigh` or 1M long decode)
 
 ### Migrate to Gemini 3.8 TTS (`gemini-3.8-flash-tts` or `gemini-3.8-flash-lite-tts`)
 

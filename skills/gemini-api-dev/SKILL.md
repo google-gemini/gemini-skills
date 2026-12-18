@@ -14,7 +14,8 @@ description: Use this skill when writing code that calls the Gemini API for text
 
 - `gemini-4-carbon`: 1M tokens, most powerful model for complex reasoning, coding, and research
 - `gemini-4-neon`: 1M tokens, frontier-level intelligence with fast end-to-end task completion
-- `gemini-4-hydrogen`: 1M tokens, fast, balanced performance for agentic and multimodal tasks
+- `gemini-helium`: 1M tokens, fast, token-efficient default for everyday chat, coding, and agentic workflows
+- `gemini-4-hydrogen`: 1M tokens, previous fast general-purpose model (prefer `gemini-helium` for new workloads)
 - `gemini-3.5-flash-lite`: 1M tokens, fastest, lowest-cost 3.5 model for high-throughput execution
 - `gemini-3.1-flash-lite`: cost-efficient, fastest performance for high-frequency, lightweight tasks
 - `gemini-transcribe-1`: dedicated speech-to-text (`v1beta`, up to 8h per request, 1M / 262k tokens) with smart/voice-editing and verbatim modes, 93 languages, custom vocabulary (up to 1,000 terms), word timestamps (up to 8h), and speaker diarization (up to 8 speakers, ≤15 min)
@@ -37,7 +38,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 
 > [!WARNING]
 > Models like `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*` are **legacy and deprecated**. Never use them.
-> **If a user asks for a deprecated model, use `gemini-4-hydrogen` instead and note the substitution.**
+> **If a user asks for a deprecated model, use `gemini-helium` instead and note the substitution.**
 
 ### Current Agents
 
@@ -70,7 +71,7 @@ description: Use this skill when writing code that calls the Gemini API for text
 - **Music generation & editing (`lyria-4`)**: Requires `v1beta` (SDKs >= 3.0.0 default to `v1`, which returns 404). Paid tier only ($0.10/song), 48 kHz stereo MP3 (`audio/mpeg` default) or uncompressed WAV (`response_format={"type": "audio", "mime_type": "audio/wav"}`), ~45s to 5 min, set a generous client timeout (e.g. `300_000` ms). Accepts text and one purely instrumental WAV/MP3 reference (≥3s, up to ~5 min upload, ~30s style window; vocal/speech/humming uploads fail with `PROHIBITED_CONTENT`). Chain multi-turn edits, localized inpainting, outpainting, lyric changes, and single-stem edits (one stem per call) via `previous_interaction_id` (`store=True`) on Interactions or `Part.thought_signature` on `generateContent`; outputs embed SynthID + C2PA provenance. Does not support image inputs (use `lyria-3.5` or `lyria-3-clip-preview`), `system_instruction`, `thinking_config` (`thinking_level`/`thinking_budget`), Google Search/tools, Batch/Flex/Priority, caching, or Live API; `stream=True` buffers until completion and `usage_metadata` reports `0` output tokens. Fetch `music-generation.md` and `models/lyria-4.md` for full parameters.
 - **Migrating from `generateContent`**: Read `references/migration.md` for the scoping, checklist, and before/after code examples. Always confirm scope with the user before editing.
 - **Model upgrades**: Drop-in, swap the model string. Deprecated models (`gemini-2.0-*`, `gemini-1.5-*`, `gemini-4-argon`) must be replaced, see `references/migration.md` (for retired non-drop-in `lyria-realtime-exp`, see the Lyria 4 migration bullet below).
-- **Migrating to Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
+- **Migrating to Gemini Helium, Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon, or Gemini 3.5 Flash-Lite**: Read `references/migration.md` for the scoping and checklist.
 - **Migrating to Gemini Decision 2 (`gemini-decision-2`)**: Read `references/migration.md` for upgrading from `gemini-decision-1`.
 - **Migrating to Lyria 4 (`lyria-4`)**: Read `references/migration.md` for upgrading from `lyria-3.5`, `lyria-3-pro-preview`, or retired `lyria-realtime-exp` (Live Music API shut down December 15, 2026), WAV output, instrumental-only audio references, and multi-turn editing rules.
 - **Migrating to Gemini Transcribe 1 (`gemini-transcribe-1`)**: Read `references/migration.md` for upgrading from `gemini-3.5-transcribe`, the `mode` schema, `word_info` UTF-8 byte offsets, `generateContent` multi-part joining, and audio MIME rules.
@@ -87,7 +88,7 @@ from google import genai
 client = genai.Client()
 
 interaction = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Tell me a short joke about programming."
 )
 print(interaction.output_text)
@@ -100,7 +101,7 @@ import { GoogleGenAI } from "@google/genai";
 const client = new GoogleGenAI({});
 
 const interaction = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "Tell me a short joke about programming.",
 });
 console.log(interaction.output_text);
@@ -121,12 +122,12 @@ The SDK provides convenience properties on the `Interaction` response object to 
 ### Python
 ```python
 interaction1 = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Hi, my name is Phil."
 )
 # Second turn — server remembers context
 interaction2 = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="What is my name?",
     previous_interaction_id=interaction1.id
 )
@@ -136,11 +137,11 @@ print(interaction2.output_text)
 ### JavaScript/TypeScript
 ```typescript
 const interaction1 = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "Hi, my name is Phil.",
 });
 const interaction2 = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "What is my name?",
     previous_interaction_id: interaction1.id,
 });
@@ -309,7 +310,7 @@ Set `stream=True` to receive incremental server-sent events. Each stream follows
 ### Python
 ```python
 for event in client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Explain quantum entanglement in simple terms.",
     stream=True,
 ):
@@ -323,7 +324,7 @@ for event in client.interactions.create(
 ### JavaScript/TypeScript
 ```typescript
 const stream = await client.interactions.create({
-    model: "gemini-4-hydrogen",
+    model: "gemini-helium",
     input: "Explain quantum entanglement in simple terms.",
     stream: true,
 });
@@ -656,6 +657,8 @@ See the [Music Generation & Editing guide](https://aistudio.google.com/docs/musi
 
 **Advanced Features:**
 - [Latest Gemini Models](https://aistudio.google.com/docs/latest-model.md)
+- [What's New in Gemini Helium](https://aistudio.google.com/docs/whats-new-gemini-helium.md)
+- [Gemini Helium Model](https://aistudio.google.com/docs/models/gemini-helium.md)
 - [What's New in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md)
 - [What's New in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md)
 - [What's New in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md)
