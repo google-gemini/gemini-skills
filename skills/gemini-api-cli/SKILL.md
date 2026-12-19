@@ -110,7 +110,7 @@ gemini-api music "A 60-second solo acoustic piano nocturne in D minor." \
 VID_ID=$(gemini-api video "Aerial coastal cliffs at sunrise" -m gemini-omni-1.2-flash --aspect-ratio 16:9 --resolution 1080p --async)
 gemini-api video --resume "$VID_ID" --out ./cliffs.mp4
 
-FILE_URI=$(gemini-api files upload ./call.mp4 --wait)   # prints files/<id>
+FILE_URI=$(gemini-api files upload ./call.mp4 --wait --output-format json --jq '.name')
 gemini-api analyze -i "$FILE_URI" "List action items with owners and timestamps."
 gemini-api transcribe -i "$FILE_URI" --format srt --out ./call.srt
 gemini-api transcribe -i ./meeting.mp3 --format srt --out ./meeting.srt
