@@ -312,6 +312,8 @@ def generate_video(
     duration = parse_and_validate_duration(duration)
     if duration and first_frame and last_frame and int(duration[:-1]) > 10:
         raise ValueError(f"First-and-last-frame transitions support 3 to 10 seconds maximum (got {duration}).")
+    if duration and (extend_video or task == "extend") and int(duration[:-1]) > 10:
+        raise ValueError(f"Video extension supports 3 to 10 seconds maximum (got {duration}).")
     input_parts = []
 
     # Collect reference images (supporting image_path and image_reference aliases)
@@ -603,6 +605,8 @@ def main():
 
     if args.last_frame and not args.first_frame:
         parser.error("--last-frame must be used with --first-frame (the model requires a starting frame when specifying a final frame).")
+    if args.duration and (args.extend or args.task == "extend") and int(args.duration[:-1]) > 10:
+        parser.error(f"Video extension supports 3 to 10 seconds maximum (got {args.duration}).")
 
     if not get_api_key():
         print("Error: GEMINI_API_KEY environment variable is not set.", file=sys.stderr)
