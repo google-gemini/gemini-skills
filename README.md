@@ -28,8 +28,10 @@ and 96% with Gemini 3.1 Pro. For more details, see our blog post:
 ## Skills in this repo
 
 > [!IMPORTANT]
-> The `vertex-ai-api-dev` skill has moved to
-> [skills/cloud/gemini-api](https://github.com/google/skills/tree/main/skills/cloud/gemini-api).
+> The `vertex-ai-api-dev` skill has moved to the
+> [google/skills](https://github.com/google/skills) repository, at
+> [skills/cloud/gemini-api](https://github.com/google/skills/tree/main/skills/cloud/gemini-api)
+> (it is no longer in this repo).
 
 | Skill | Description |
 | :--- | :--- |
