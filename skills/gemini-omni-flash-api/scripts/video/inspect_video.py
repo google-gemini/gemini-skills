@@ -89,7 +89,11 @@ def inspect_video(file_path, raw=False):
     except ValueError:
         bitrate_kbps = "Unknown"
 
-    video_streams = [s for s in data.get("streams", []) if s.get("codec_type") == "video"]
+    # ffprobe also reports embedded cover art as a video stream.
+    video_streams = [
+        s for s in data.get("streams", [])
+        if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")
+    ]
     audio_streams = [s for s in data.get("streams", []) if s.get("codec_type") == "audio"]
 
     has_video = len(video_streams) > 0
