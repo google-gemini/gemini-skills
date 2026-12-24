@@ -93,6 +93,18 @@ class BatchOutputTests(unittest.TestCase):
         ])
         self.assertEqual(jobs[1]["output"], "./renders/final_job002.mp4")
 
+    def test_invalid_prompts_remain_skipped_during_preallocation(self):
+        original = [
+            {"prompt": None},
+            {"prompt": 123},
+            {"prompt": ""},
+        ]
+        jobs = self.video.assign_unique_batch_outputs(original)
+        self.assertEqual(jobs, original)
+        for job in jobs:
+            result = self.video.run_job(job, 1)
+            self.assertEqual(result["status"], "SKIPPED")
+
     def test_nonpositive_concurrency_has_clear_argparse_error(self):
         with self.assertRaises(argparse.ArgumentTypeError) as raised:
             self.video.argparse_positive_int("0")

@@ -150,11 +150,17 @@ def assign_unique_batch_outputs(jobs):
         if not isinstance(job, dict):
             prepared_jobs.append(job)
             continue
+        prompt = job.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            # Leave invalid jobs untouched so run_job() preserves its existing
+            # SKIPPED result instead of failing during output preallocation.
+            prepared_jobs.append(job)
+            continue
         explicit_output = job.get("output")
         if isinstance(explicit_output, str) and explicit_output.strip():
             output_path = explicit_output.strip()
         else:
-            output_path = default_batch_output_path(job.get("prompt", ""), job_index)
+            output_path = default_batch_output_path(prompt, job_index)
 
         candidate = output_path
         suffix_counter = 0
@@ -572,7 +578,7 @@ def generate_video(
 def run_job(job, job_index=None):
     """Runs a single generation job inside a thread pool, catching exceptions."""
     prompt = job.get("prompt")
-    if not prompt:
+    if not isinstance(prompt, str) or not prompt.strip():
         print("Warning: Skipping job with empty prompt.", file=sys.stderr)
         return {"job": job, "status": "SKIPPED", "error": "Empty prompt"}
 
