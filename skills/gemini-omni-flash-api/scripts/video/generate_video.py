@@ -9,6 +9,7 @@ Uses the official google-genai SDK.
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 import json
 import os
 import re
@@ -124,6 +125,60 @@ def slugify(text):
     text = re.sub(r'[^a-z0-9]+', '_', text)
     return text.strip('_')[:50]
 
+def default_batch_output_path(prompt, job_index=None):
+    """Build a deterministic, collision-resistant path for an implicit batch output."""
+    slug = slugify(prompt) or "video"
+    if job_index is not None:
+        # The 1-based batch index guarantees uniqueness even when prompts share
+        # the same slug or contain no Latin characters.
+        return f"media/output_{job_index:03d}_{slug}.mp4"
+    # A direct run_job() call has no batch index, so retain a short digest to
+    # avoid collisions between distinct prompts while keeping the name readable.
+    prompt_digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12]
+    return f"media/output_{slug}_{prompt_digest}.mp4"
+
+def assign_unique_batch_outputs(jobs):
+    """Assign deterministic, collision-free paths to batch jobs.
+
+    Explicit output paths remain the requested path when available. If a later
+    job repeats a path, retain it as the base and append that job's index so no
+    worker can overwrite an earlier result.
+    """
+    seen = {}
+    prepared_jobs = []
+    for job_index, job in enumerate(jobs, start=1):
+        if not isinstance(job, dict):
+            prepared_jobs.append(job)
+            continue
+        prompt = job.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            # Leave invalid jobs untouched so run_job() preserves its existing
+            # SKIPPED result instead of failing during output preallocation.
+            prepared_jobs.append(job)
+            continue
+        explicit_output = job.get("output")
+        if isinstance(explicit_output, str) and explicit_output.strip():
+            output_path = explicit_output.strip()
+        else:
+            output_path = default_batch_output_path(prompt, job_index)
+
+        candidate = output_path
+        suffix_counter = 0
+        while True:
+            normalized_path = os.path.normcase(os.path.abspath(os.path.expanduser(candidate)))
+            if normalized_path not in seen:
+                seen[normalized_path] = job_index
+                break
+            suffix_counter += 1
+            root, extension = os.path.splitext(output_path)
+            suffix = f"_job{job_index:03d}" if suffix_counter == 1 else f"_job{job_index:03d}_{suffix_counter}"
+            candidate = f"{root}{suffix}{extension}"
+
+        prepared_job = dict(job)
+        prepared_job["output"] = candidate
+        prepared_jobs.append(prepared_job)
+    return prepared_jobs
+
 def parse_and_validate_duration(value):
     """Parses and formats a duration integer between 3 and 15 with optional 's' suffix."""
     if value is None:
@@ -181,6 +236,16 @@ def argparse_resolution_type(value):
         return parse_and_validate_resolution(value)
     except ValueError as e:
         raise argparse.ArgumentTypeError(str(e))
+
+def argparse_positive_int(value):
+    """argparse type converter for positive integer options."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be greater than 0")
+    return parsed
 
 def resolve_or_upload_asset(asset_path, mime_type, strip_audio=False):
     """
@@ -510,10 +575,15 @@ def generate_video(
     # Download the final video using the official google-genai SDK
     download_video_file(output_video or video_uri, output_path, client=client)
 
-def run_job(job):
+def run_job(job, job_index=None):
     """Runs a single generation job inside a thread pool, catching exceptions."""
+    if not isinstance(job, dict):
+        err = "Job must be an object with a prompt."
+        print(f"Warning: Skipping invalid batch job ({err})", file=sys.stderr)
+        return {"job": job, "status": "SKIPPED", "error": err}
+
     prompt = job.get("prompt")
-    if not prompt:
+    if not isinstance(prompt, str) or not prompt.strip():
         print("Warning: Skipping job with empty prompt.", file=sys.stderr)
         return {"job": job, "status": "SKIPPED", "error": "Empty prompt"}
 
@@ -538,8 +608,8 @@ def run_job(job):
     previous_interaction_id = job.get("previous_interaction_id")
     timeout = job.get("timeout", 600)
 
-    if not output_path:
-        output_path = f"media/output_{slugify(prompt)}.mp4"
+    if not isinstance(output_path, str) or not output_path.strip():
+        output_path = default_batch_output_path(prompt, job_index)
 
     print(f"[Parallel] Dispatching: '{prompt}' (Output: {output_path})")
     
@@ -597,7 +667,7 @@ def main():
     # Parallel batch configuration options
     parser.add_argument("--batch", help="Path to a JSON file containing an array of generation jobs")
     parser.add_argument("--prompts-file", help="Path to a text file containing one prompt per line to run in parallel")
-    parser.add_argument("--concurrency", type=int, default=3, help="Maximum number of concurrent executions (default: 3)")
+    parser.add_argument("--concurrency", type=argparse_positive_int, default=3, help="Maximum number of concurrent executions (default: 3)")
 
     args = parser.parse_args()
 
@@ -691,9 +761,14 @@ def main():
         print("Warning: No valid jobs found to execute.")
         sys.exit(0)
 
+    jobs = assign_unique_batch_outputs(jobs)
+
     results = []
     with ThreadPoolExecutor(max_workers=args.concurrency) as executor:
-        futures = {executor.submit(run_job, job): job for job in jobs}
+        futures = {
+            executor.submit(run_job, job, job_index): job
+            for job_index, job in enumerate(jobs, start=1)
+        }
         for future in as_completed(futures):
             results.append(future.result())
 
@@ -708,7 +783,8 @@ def main():
     print(f"Total: {len(results)} | Success: {success_count} | Failed: {failed_count} | Skipped: {skipped_count}\n")
     for r in results:
         status_str = r["status"]
-        prompt = r["job"].get("prompt")
+        job = r["job"]
+        prompt = job.get("prompt") if isinstance(job, dict) else None
         if r["status"] == "SUCCESS":
             print(f"  [{status_str}] '{prompt}' -> {r['output_path']}")
         else:
