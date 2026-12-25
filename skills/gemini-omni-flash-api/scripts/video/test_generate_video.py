@@ -105,6 +105,13 @@ class BatchOutputTests(unittest.TestCase):
             result = self.video.run_job(job, 1)
             self.assertEqual(result["status"], "SKIPPED")
 
+    def test_non_object_batch_jobs_are_skipped(self):
+        for job in (None, "prompt", 123, ["prompt"]):
+            result = self.video.run_job(job, 1)
+            self.assertEqual(result["status"], "SKIPPED")
+            self.assertEqual(result["job"], job)
+            self.assertIn("object", result["error"])
+
     def test_nonpositive_concurrency_has_clear_argparse_error(self):
         with self.assertRaises(argparse.ArgumentTypeError) as raised:
             self.video.argparse_positive_int("0")

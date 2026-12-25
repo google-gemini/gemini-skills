@@ -577,6 +577,11 @@ def generate_video(
 
 def run_job(job, job_index=None):
     """Runs a single generation job inside a thread pool, catching exceptions."""
+    if not isinstance(job, dict):
+        err = "Job must be an object with a prompt."
+        print(f"Warning: Skipping invalid batch job ({err})", file=sys.stderr)
+        return {"job": job, "status": "SKIPPED", "error": err}
+
     prompt = job.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip():
         print("Warning: Skipping job with empty prompt.", file=sys.stderr)
@@ -778,7 +783,8 @@ def main():
     print(f"Total: {len(results)} | Success: {success_count} | Failed: {failed_count} | Skipped: {skipped_count}\n")
     for r in results:
         status_str = r["status"]
-        prompt = r["job"].get("prompt")
+        job = r["job"]
+        prompt = job.get("prompt") if isinstance(job, dict) else None
         if r["status"] == "SUCCESS":
             print(f"  [{status_str}] '{prompt}' -> {r['output_path']}")
         else:
