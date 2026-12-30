@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import sys
+import threading
 import time
 import urllib.parse
 from google import genai
@@ -126,14 +127,16 @@ def upload_file(file_path, display_name=None):
         print("Note: Gemini Omni Flash is optimized for 10s videos at 720p and 24fps. Uploading very large or")
         print("high-resolution videos will significantly increase upload times and may cause Out-Of-Memory (OOM) errors.")
 
-        # Determine if terminal is interactive
-        if sys.stdin.isatty():
+        # Determine if terminal is interactive (only prompt on the main thread
+        # so parallel ThreadPoolExecutor jobs never race on stdin)
+        if sys.stdin is not None and sys.stdin.isatty() and threading.current_thread() is threading.main_thread():
             print("\nWould you like to automatically pre-process this video first using prep_video.py?")
             print("This will trim, scale, and optimize the video to ensure a fast, OOM-safe upload.")
             try:
                 choice = input("Pre-process video? [Y/n]: ").strip().lower()
                 if choice in ("", "y", "yes"):
-                    prepped_output_path = os.path.join("media", f"prepped_{os.path.basename(file_path)}")
+                    base_stem = os.path.splitext(os.path.basename(file_path))[0]
+                    prepped_output_path = os.path.join("media", f"prepped_{base_stem}.mp4")
                     os.makedirs("media", exist_ok=True)
 
                     # Resolve prep_video.py script path
@@ -150,6 +153,7 @@ def upload_file(file_path, display_name=None):
                         if result.returncode == 0 and os.path.exists(prepped_output_path):
                             file_path = prepped_output_path
                             file_size = os.path.getsize(file_path)
+                            mime_type = detect_mime_type(file_path)
                             print(f"\nPre-processing completed successfully! Proceeding with upload of prepped video ({file_size / (1024*1024):.2f} MB)...")
                         else:
                             raise RuntimeError("Error: Video pre-processing failed. Proceeding with original file upload is not recommended.")
