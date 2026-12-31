@@ -29,7 +29,7 @@ while not operation.done:
     operation = client.operations.get(operation)
 
 interaction = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="When must compromised credentials be revoked?",
     tools=[{
         "type": "file_search",
@@ -73,7 +73,7 @@ while (!operation.done) {
 }
 
 const interaction = await ai.interactions.create({
-  model: "gemini-4-hydrogen",
+  model: "gemini-helium",
   input: "When must compromised credentials be revoked?",
   tools: [{
     type: "file_search",
@@ -115,7 +115,7 @@ while not operation.done:
     operation = client.operations.get(operation)
 
 interaction = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Summarize the credential policy.",
     tools=[{
         "type": "file_search",
@@ -133,7 +133,7 @@ Each `file_citation` annotation on `model_output` content contains the file name
 
 ```python
 next_turn = client.interactions.create(
-    model="gemini-4-hydrogen",
+    model="gemini-helium",
     input="Give me the exact rotation interval.",
     previous_interaction_id=interaction.id,
     tools=[{
