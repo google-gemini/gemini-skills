@@ -662,6 +662,7 @@ See the [Music Generation & Editing guide](https://aistudio.google.com/docs/musi
 - [What's New in Gemini 4 Hydrogen](https://aistudio.google.com/docs/whats-new-gemini-4-hydrogen.md)
 - [What's New in Gemini 4 Neon](https://aistudio.google.com/docs/whats-new-gemini-4-neon.md)
 - [What's New in Gemini 4 Carbon](https://aistudio.google.com/docs/whats-new-gemini-4-carbon.md)
+- [Gemini 4 Carbon Model](https://aistudio.google.com/docs/models/gemini-4-carbon.md)
 - [Long Decode](https://aistudio.google.com/docs/long-decode.md)
 - [Background Execution](https://aistudio.google.com/docs/background-execution.md)
 - [Flex Inference](https://aistudio.google.com/docs/flex-inference.md)
