@@ -17,7 +17,7 @@ class VideoRotationTest(unittest.TestCase):
             return inspect_video(str(SCRIPT), raw=raw)
 
     def test_quarter_turns_use_display_dimensions(self):
-        for angle in (90, -90, 270, -270):
+        for angle in (90, -90, 270, -270, "90.0", -450):
             with self.subTest(angle=angle):
                 video = self.inspect([{"side_data_type": "Display Matrix", "rotation": angle}])["video"]
                 self.assertEqual((video["width"], video["height"]), (360, 640))
@@ -25,7 +25,10 @@ class VideoRotationTest(unittest.TestCase):
 
     def test_other_metadata_keeps_dimensions(self):
         for data in (
+            None,
             [],
+            [{"side_data_type": "Display Matrix", "rotation": None}],
+            [{"side_data_type": "Display Matrix", "rotation": "unknown"}],
             [{"side_data_type": "Display Matrix", "rotation": 180}],
             [{"side_data_type": "Display Matrix", "rotation": 45}],
             [{"rotation": 90}],
