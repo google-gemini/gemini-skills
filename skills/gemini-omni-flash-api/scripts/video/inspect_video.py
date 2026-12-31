@@ -100,6 +100,17 @@ def inspect_video(file_path, raw=False):
         v = video_streams[0]
         width = v.get("width")
         height = v.get("height")
+        # FFmpeg autorotates before applying prep_video's scale filter.
+        for side_data in v.get("side_data_list") or []:
+            if side_data.get("side_data_type") != "Display Matrix":
+                continue
+            try:
+                rotation = float(side_data.get("rotation", 0))
+            except (TypeError, ValueError, OverflowError):
+                break
+            if rotation % 180 == 90:
+                width, height = height, width
+            break
         codec = v.get("codec_name", "Unknown").upper()
         r_fps = parse_fps(v.get("r_frame_rate"))
         avg_fps = parse_fps(v.get("avg_frame_rate"))
