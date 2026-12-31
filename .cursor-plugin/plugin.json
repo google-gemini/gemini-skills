@@ -14,7 +14,10 @@
     "google-genai",
     "skills",
     "ai",
+    "interactions-api",
     "embeddings",
-    "rag"
+    "rag",
+    "live-api",
+    "genie-4"
   ]
 }

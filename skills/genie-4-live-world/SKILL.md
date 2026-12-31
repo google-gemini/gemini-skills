@@ -56,13 +56,11 @@ export async function createGenieSession() {
         },
         { apiVersion: "v1beta", timeout: 30_000 },
     );
-    );
 
     try {
         const tokenResp = await serverAi.interactions.authTokens.create(
             interaction.id,
             { apiVersion: "v1beta", timeout: 30_000 },
-        );
         );
 
         return {
