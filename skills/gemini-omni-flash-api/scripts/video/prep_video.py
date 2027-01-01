@@ -150,6 +150,10 @@ def prep_video(input_path, output_path, start_time_str=None, duration=10, fps=No
         print(f"\nRecommendation: Source video is very large ({source_info.get('file_size')}).")
         print("   Automatically scaling to optimize upload times for Gemini Omni Flash.")
         scale_filter = f"scale={width}:{height}"
+    elif orig_width and orig_height and (orig_width % 2 or orig_height % 2):
+        # H.264 with yuv420p needs even dimensions. Preserve every source
+        # pixel by padding the right or bottom edge instead of resizing.
+        scale_filter = "pad=ceil(iw/2)*2:ceil(ih/2)*2"
 
     fps_spec = f"{fps} fps" if fps else "Original frame rate"
     print(f"\nPreparing Video Processing:")
@@ -157,6 +161,8 @@ def prep_video(input_path, output_path, start_time_str=None, duration=10, fps=No
     print(f"  * Trim Range     : Start at {start_seconds:.2f}s | Length {duration:.2f}s")
     if resolution:
         print(f"  * Encoding Specs : {width}x{height} @ {fps_spec}")
+    elif scale_filter:
+        print(f"  * Encoding Specs : Padded to even dimensions @ {fps_spec}")
     else:
         print(f"  * Encoding Specs : Original Resolution @ {fps_spec}")
     print(f"  * Target Path    : {output_path}")
